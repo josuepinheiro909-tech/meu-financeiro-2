@@ -358,7 +358,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onGoalClick(goal) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(goal.title, fontWeight = FontWeight.SemiBold)
+                        Text("${goal.emoji}  ${goal.title}", fontWeight = FontWeight.SemiBold)
                         Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(top = 7.dp))
@@ -549,7 +549,7 @@ fun GoalsScreen(
                             if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                             Column(Modifier.weight(1f)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(goal.title, fontWeight = FontWeight.Bold)
+                                Text("${goal.emoji}  ${goal.title}", fontWeight = FontWeight.Bold)
                                 Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
                             }
                             LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -567,7 +567,7 @@ fun GoalsScreen(
             val removed = history.filter { it.isWithdrawal }.sumOf { it.amount }
             val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
             TextButton(onClick = { selectedGoalId = null }) { Text("‹ Todas as metas") }
-            Text(goal.title, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text("${goal.emoji}  ${goal.title}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(money.format(goal.saved) + " de " + money.format(goal.target), color = financialColor(goal.saved), fontSize = 21.sp, fontWeight = FontWeight.Bold)
             LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -925,14 +925,21 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
 fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, String, Long) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
+    var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(title,{title=it},label={Text("Nome da meta")},singleLine=true)
+            Text("Escolha um símbolo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("🎯", "💰", "🏠", "🚗", "🏍️", "✈️", "🎓", "💻", "📱", "🎮", "❤️", "🛍️", "📚", "🧳").forEach { option ->
+                    FilterChip(selected = emoji == option, onClick = { emoji = option }, label = { Text(option) })
+                }
+            }
             OutlinedTextField(target,{target=it},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
             if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
             Text("O prazo pode ser definido dentro da meta.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
         } },
-        confirmButton={ TextButton(onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,existing?.emoji ?: "🎯",existing?.deadline ?: 0L) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
+        confirmButton={ TextButton(onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,existing?.deadline ?: 0L) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
         dismissButton={ TextButton(onClick=onDismiss) { Text("Cancelar") } })
 }
 
