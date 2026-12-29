@@ -298,7 +298,7 @@ fun FinanceApp() {
                 ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
             },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                NavigationBar(containerColor = appBackground) {
                     NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
                     NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos") })
                     NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas") })
@@ -816,7 +816,7 @@ fun SummaryCard(title: String, value: String, color: Color) {
 
 @Composable
 fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentChange: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, backgroundName: String, onBackgroundChange: (String) -> Unit) {
-    Column(modifier.fillMaxSize().padding(20.dp)) {
+    Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
