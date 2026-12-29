@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -315,7 +316,7 @@ fun FinanceApp() {
             Box(Modifier.fillMaxSize()) {
                 if (backgroundImageUri != null) {
                     AsyncImage(model = Uri.parse(backgroundImageUri), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    Box(Modifier.fillMaxSize().background(appBackground.copy(alpha = 0.78f)))
+                    Box(Modifier.fillMaxSize().background(appBackground.copy(alpha = 0.62f)))
                 }
                 when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
@@ -836,15 +837,21 @@ fun SummaryCard(title: String, value: String, color: Color) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aparência", fontWeight = FontWeight.Bold)
                 Text("Personalize as cores do aplicativo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Roxo", "Azul", "Verde", "Laranja").forEach { option ->
-                        FilterChip(selected = accentName == option, onClick = { onAccentChange(option) }, label = { Text(option) })
+                val accentPalette = listOf("Roxo" to Color(0xFF8B80F9), "Azul" to Color(0xFF64B5F6), "Verde" to Color(0xFF65D6A1), "Laranja" to Color(0xFFFFB74D))
+                accentPalette.chunked(2).forEach { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        line.forEach { (name, color) ->
+                            FilterChip(selected = accentName == name, onClick = { onAccentChange(name) }, label = { Text(name) }, leadingIcon = { Box(Modifier.size(18.dp).background(color, CircleShape)) })
+                        }
                     }
                 }
                 Text("Cor do fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Padrão", "Grafite", "Azul", "Verde", "Areia").forEach { option ->
-                        FilterChip(selected = backgroundName == option, onClick = { onBackgroundChange(option) }, label = { Text(option) })
+                val backgroundPalette = listOf("Padrão" to Color(0xFF303238), "Grafite" to Color(0xFF08090C), "Azul" to Color(0xFF19365C), "Verde" to Color(0xFF1C4935), "Areia" to Color(0xFF8B7657))
+                backgroundPalette.chunked(2).forEach { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        line.forEach { (name, color) ->
+                            FilterChip(selected = backgroundName == name, onClick = { onBackgroundChange(name) }, label = { Text(name) }, leadingIcon = { Box(Modifier.size(18.dp).background(color, CircleShape)) })
+                        }
                     }
                 }
                 OutlinedButton(onClick = { galleryPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Text(if (backgroundImageUri == null) "Escolher foto da galeria" else "Trocar foto do fundo") }
@@ -884,7 +891,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
     val dateLabel = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(transactionDate))
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, placeholder = { Text("Ex.: Alimentação") }, singleLine = true)
                 if (suggestedCategories.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     suggestedCategories.forEach { suggestion -> FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion) }) }
@@ -931,7 +938,7 @@ fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, 
     var deadline by remember(existing?.id) { mutableLongStateOf(existing?.deadline ?: 0L) }
     val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(title,{title=it},label={Text("Nome da meta")},singleLine=true)
             Text("Escolha um símbolo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
