@@ -219,12 +219,36 @@ private fun decodeGoalDeposits(raw: String?): List<GoalDeposit> = try {
     }
 } catch (_: Exception) { emptyList() }
 
+private fun normalizeGoalTransferTransactions(
+    transactions: List<Transaction>,
+    deposits: List<GoalDeposit>
+): List<Transaction> {
+    val normalized = transactions.toMutableList()
+    val usedIds = mutableSetOf<String>()
+    deposits.forEach { deposit ->
+        val index = normalized.indexOfFirst { item ->
+            item.id !in usedIds &&
+                item.category.startsWith("Meta: ") &&
+                item.amount == deposit.amount &&
+                item.date == deposit.date &&
+                item.title == deposit.title &&
+                item.income != deposit.isWithdrawal
+        }
+        if (index >= 0) {
+            val item = normalized[index]
+            normalized[index] = item.copy(income = deposit.isWithdrawal)
+            usedIds.add(item.id)
+        }
+    }
+    return normalized
+}
+
 private fun transactionsWithGoalHistory(
     transactions: List<Transaction>,
     goals: List<Goal>,
     deposits: List<GoalDeposit>
 ): List<Transaction> {
-    val known = transactions.toMutableList()
+    val known = normalizeGoalTransferTransactions(transactions, deposits).toMutableList()
     deposits.forEach { deposit ->
         val goal = goals.firstOrNull { it.id == deposit.goalId } ?: return@forEach
         val title = deposit.title.ifBlank { if (deposit.isWithdrawal) "Retirada" else "Adição" }
@@ -232,12 +256,12 @@ private fun transactionsWithGoalHistory(
         val exists = known.any { item ->
             item.category == category &&
                 item.amount == deposit.amount &&
-                item.income == !deposit.isWithdrawal &&
+                item.income == deposit.isWithdrawal &&
                 item.date == deposit.date &&
                 item.title == title
         }
         if (!exists) {
-            known.add(Transaction("goal-history-" + deposit.id, title, category, deposit.amount, !deposit.isWithdrawal, deposit.date))
+            known.add(Transaction("goal-history-" + deposit.id, title, category, deposit.amount, deposit.isWithdrawal, deposit.date))
         }
     }
     return known.sortedByDescending { it.date }
@@ -294,7 +318,7 @@ fun FinanceApp() {
                         if (rule.goalId == null) generated.add(Transaction(UUID.randomUUID().toString(), rule.title.ifBlank { rule.category }, rule.category, rule.amount, rule.income, next))
                         else {
                             val goalTitle = currentGoalsForRecurrence.firstOrNull { it.id == rule.goalId }?.title ?: "Meta"
-                            generated.add(Transaction(UUID.randomUUID().toString(), rule.title.ifBlank { "Lançamento recorrente" }, "Meta: " + goalTitle, rule.amount, rule.income, next))
+                            generated.add(Transaction(UUID.randomUUID().toString(), rule.title.ifBlank { "Lançamento recorrente" }, "Meta: " + goalTitle, rule.amount, !rule.income, next))
                             generatedGoalDeposits.add(GoalDeposit(UUID.randomUUID().toString(), rule.goalId, rule.amount, next, !rule.income, rule.title.ifBlank { "Lançamento recorrente" }))
                             goalChanges[rule.goalId] = (goalChanges[rule.goalId] ?: 0.0) + if (rule.income) rule.amount else -rule.amount
                         }
@@ -328,7 +352,7 @@ fun FinanceApp() {
         "Transparente" -> Color(0xFF000000)
         else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)).copy(alpha = 1f) }.getOrDefault(Color(0xFF000000))
     }
-    val darkUi = if (backgroundName == "Transparente") useDark else appBackground.luminance() < 0.5f
+    val darkUi = useDark
     val accentColor = when (accentName) {
         "Preto" -> if (darkUi) Color(0xFFE0E0E0) else Color(0xFF202124)
         "Azul" -> Color(0xFF1976D2)
@@ -353,6 +377,35 @@ fun FinanceApp() {
     }
     fun saveDeposits(list: List<GoalDeposit>) {
         scope.launch { context.financeDataStore.edit { it[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(list) } }
+    }
+
+    fun moveGoalMoney(goalId: String, amount: Double, withdrawal: Boolean, title: String) {
+        if (amount <= 0.0 || !amount.isFinite()) return
+        scope.launch {
+            context.financeDataStore.edit { preferences ->
+                val currentGoals = decodeGoals(preferences[GOALS_KEY])
+                val goal = currentGoals.firstOrNull { it.id == goalId } ?: return@edit
+                val now = System.currentTimeMillis()
+                val movementTitle = title.ifBlank { if (withdrawal) "Retirada" else "Adição" }
+                val currentDeposits = decodeGoalDeposits(preferences[GOAL_DEPOSITS_KEY])
+                val currentTransactions = decodeTransactions(preferences[TRANSACTIONS_KEY])
+                preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(currentDeposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, movementTitle))
+                preferences[GOALS_KEY] = encodeGoals(currentGoals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
+                preferences[TRANSACTIONS_KEY] = encodeTransactions(listOf(Transaction(UUID.randomUUID().toString(), movementTitle, "Meta: " + goal.title, amount, withdrawal, now)) + currentTransactions)
+            }
+        }
+    }
+
+    LaunchedEffect(prefs[GOAL_DEPOSITS_KEY], prefs[TRANSACTIONS_KEY]) {
+        val normalized = normalizeGoalTransferTransactions(transactions, deposits)
+        if (normalized != transactions) {
+            context.financeDataStore.edit { preferences ->
+                val latestTransactions = decodeTransactions(preferences[TRANSACTIONS_KEY])
+                val latestDeposits = decodeGoalDeposits(preferences[GOAL_DEPOSITS_KEY])
+                val corrected = normalizeGoalTransferTransactions(latestTransactions, latestDeposits)
+                if (corrected != latestTransactions) preferences[TRANSACTIONS_KEY] = encodeTransactions(corrected)
+            }
+        }
     }
 
     fun backupDirectory(): DocumentFile? {
@@ -463,12 +516,7 @@ fun FinanceApp() {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
                 1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteMany = { selected -> saveTransactions(transactions.filterNot { t -> selected.any { it.id == t.id } }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
                 2 -> GoalsScreen(goals, deposits, money, savedGoalQuickAmounts, collapsedGoalGroups = collapsedGoalGroups, onCollapsedGroupsChange = { collapsedGoalGroups = it }, modifier = Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
-                    if (amount > 0.0) {
-                        val now = System.currentTimeMillis()
-                        saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
-                        saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
-                        saveTransactions(listOf(Transaction(UUID.randomUUID().toString(), title, "Meta: " + goal.title, amount, !withdrawal, now)) + transactions)
-                    }
+                    moveGoalMoney(goal.id, amount, withdrawal, title)
                 }, onAddRecurring = { goal, title, amount, withdrawal, frequency ->
                     scope.launch { context.financeDataStore.edit { pref ->
                         val current = decodeRecurrences(pref[RECURRENCES_KEY])
@@ -544,10 +592,7 @@ fun FinanceApp() {
         }
         if (showTransaction) {
             TransactionDialog(editing, savedCategories, goals, savedGoalQuickAmounts, onDeleteCategory = { category -> scope.launch { context.financeDataStore.edit { pref -> pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]) + category); pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]).filterNot { it.equals(category, true) }) } } }, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
-                val now = System.currentTimeMillis()
-                saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
-                saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
-                saveTransactions(listOf(Transaction(UUID.randomUUID().toString(), title, "Meta: " + goal.title, amount, !withdrawal, now)) + transactions)
+                moveGoalMoney(goal.id, amount, withdrawal, title)
                 showTransaction = false; editing = null
             }) { title, category, amount, income, frequency, transactionDate ->
                 val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title.ifBlank { category }, category, amount, income, transactionDate)
