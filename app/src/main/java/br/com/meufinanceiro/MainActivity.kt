@@ -488,7 +488,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
         if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(goals, key = { it.id }) { goal ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(Modifier.fillMaxWidth().clickable { onEditGoal(goal) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(goal.emoji, fontSize = 28.sp); Spacer(Modifier.width(10.dp))
