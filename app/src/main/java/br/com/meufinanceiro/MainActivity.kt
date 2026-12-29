@@ -987,7 +987,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 for (i in 0 until 12) {
                     val a = start + i * 5L * 60L * 1000L
                     val b = if (i == 11) end else a + 5L * 60L * 1000L
-                    result.add(SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(a)) to a to b)
+                    result.add(Triple(SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(a)), a, b))
                 }
             }
             "Horas" -> {
@@ -998,7 +998,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 for (hour in 0..23) {
                     val a = (dayStart.clone() as java.util.Calendar).apply { add(java.util.Calendar.HOUR_OF_DAY, hour) }
                     val b = (a.clone() as java.util.Calendar).apply { add(java.util.Calendar.HOUR_OF_DAY, 1) }
-                    result.add(String.format(Locale("pt", "BR"), "%02dh", hour) to a.timeInMillis to b.timeInMillis)
+                    result.add(Triple(String.format(Locale("pt", "BR"), "%02dh", hour), a.timeInMillis, b.timeInMillis))
                 }
             }
             "Dias" -> {
@@ -1009,7 +1009,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 for (offset in 29 downTo 0) {
                     val a = (today.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, -offset) }
                     val b = (a.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, 1) }
-                    result.add(SimpleDateFormat("dd/MM", Locale("pt", "BR")).format(Date(a.timeInMillis)) to a.timeInMillis to b.timeInMillis)
+                    result.add(Triple(SimpleDateFormat("dd/MM", Locale("pt", "BR")).format(Date(a.timeInMillis)), a.timeInMillis, b.timeInMillis))
                 }
             }
             "Semanas" -> {
@@ -1022,7 +1022,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 for (offset in 11 downTo 0) {
                     val a = (monday.clone() as java.util.Calendar).apply { add(java.util.Calendar.WEEK_OF_YEAR, -offset) }
                     val b = (a.clone() as java.util.Calendar).apply { add(java.util.Calendar.WEEK_OF_YEAR, 1) }
-                    result.add(SimpleDateFormat("dd/MM", Locale("pt", "BR")).format(Date(a.timeInMillis)) to a.timeInMillis to b.timeInMillis)
+                    result.add(Triple(SimpleDateFormat("dd/MM", Locale("pt", "BR")).format(Date(a.timeInMillis)), a.timeInMillis, b.timeInMillis))
                 }
             }
             else -> {
@@ -1034,7 +1034,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 for (offset in 11 downTo 0) {
                     val a = (first.clone() as java.util.Calendar).apply { add(java.util.Calendar.MONTH, -offset) }
                     val b = (a.clone() as java.util.Calendar).apply { add(java.util.Calendar.MONTH, 1) }
-                    result.add(SimpleDateFormat("MMM/yy", Locale("pt", "BR")).format(Date(a.timeInMillis)).replaceFirstChar { it.uppercase() } to a.timeInMillis to b.timeInMillis)
+                    result.add(Triple(SimpleDateFormat("MMM/yy", Locale("pt", "BR")).format(Date(a.timeInMillis)).replaceFirstChar { it.uppercase() }, a.timeInMillis, b.timeInMillis))
                 }
             }
         }
@@ -1043,7 +1043,9 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             ReportBucket(label, start, end, periodItems.filter { it.income }.sumOf { it.amount }, periodItems.filter { !it.income }.sumOf { it.amount })
         }
     }
-    val selected = ranges.getOrNull(selectedIndex.takeIf { it >= 0 } ?: ranges.lastIndex)
+    val activeIndex = selectedIndex.takeIf { it >= 0 } ?: ranges.lastIndex
+    val selected = ranges.getOrNull(activeIndex)
+    val selectionColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     val requiredPerDay = goals.sumOf { g -> if (g.deadline > now && g.target > g.saved) (g.target-g.saved) / (((g.deadline-now)/86400000L+1).coerceAtLeast(1)) else 0.0 }
     val requiredPerWeek = goals.sumOf { g -> if (g.deadline > now && g.target > g.saved) (g.target-g.saved) / ((((g.deadline-now)/86400000L+1+6)/7).coerceAtLeast(1)) else 0.0 }
     val requiredPerMonth = goals.sumOf { g -> if (g.target > g.saved) (g.target-g.saved) / (if (g.deadline > now) (((g.deadline-now)/86400000L+1+29)/30).coerceAtLeast(1) else 1) else 0.0 }
@@ -1094,7 +1096,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                                 val expenseHeight = (bucket.expenses / maxValue).toFloat() * plotHeight
                                 if (bucket.income > 0.0) drawRoundRect(Green, Offset(x + slot * 0.16f, size.height - padBottom - incomeHeight), androidx.compose.ui.geometry.Size(barWidth, incomeHeight.coerceAtLeast(2.dp.toPx())), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
                                 if (bucket.expenses > 0.0) drawRoundRect(Red, Offset(x + slot * 0.54f, size.height - padBottom - expenseHeight), androidx.compose.ui.geometry.Size(barWidth, expenseHeight.coerceAtLeast(2.dp.toPx())), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
-                                if (index == selectedIndex) drawRoundRect(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), Offset(x + 1.dp.toPx(), padTop), androidx.compose.ui.geometry.Size(slot - 2.dp.toPx(), plotHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                                if (index == activeIndex) drawRoundRect(selectionColor, Offset(x + 1.dp.toPx(), padTop), androidx.compose.ui.geometry.Size(slot - 2.dp.toPx(), plotHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
                             }
                         }
                     }
