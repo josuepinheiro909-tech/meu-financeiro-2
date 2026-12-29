@@ -419,10 +419,10 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     var confirmBulkDelete by remember { mutableStateOf(false) }
     val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxWidth()) {
             Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Row {
-                TextButton(onClick = { showEditPicker = true }) { Text("Editar") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!selectingTransactions) TextButton(onClick = { showEditPicker = true }) { Text("Editar") }
                 TextButton(onClick = { selectingTransactions = !selectingTransactions; selectedTransactionIds = emptySet() }) { Text(if (selectingTransactions) "Cancelar" else "Selecionar") }
                 if (selectingTransactions) TextButton(onClick = { confirmBulkDelete = true }, enabled = selectedTransactionIds.isNotEmpty()) { Text("Excluir (${selectedTransactionIds.size})", color = Red) }
                 else TextButton(onClick = { showDeletePicker = true }) { Text("Excluir", color = Red) }
@@ -449,13 +449,9 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { item ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (selectingTransactions) Checkbox(checked = item.id in selectedTransactionIds, onCheckedChange = { checked -> selectedTransactionIds = if (checked) selectedTransactionIds + item.id else selectedTransactionIds - item.id })
-                            Box(Modifier.weight(1f)) { TransactionCard(item, money) { if (selectingTransactions) selectedTransactionIds = if (item.id in selectedTransactionIds) selectedTransactionIds - item.id else selectedTransactionIds + item.id else onEdit(item) } }
-                        }
-                    }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (selectingTransactions) Checkbox(checked = item.id in selectedTransactionIds, onCheckedChange = { checked -> selectedTransactionIds = if (checked) selectedTransactionIds + item.id else selectedTransactionIds - item.id })
+                    Box(Modifier.weight(1f)) { TransactionCard(item, money) { if (selectingTransactions) selectedTransactionIds = if (item.id in selectedTransactionIds) selectedTransactionIds - item.id else selectedTransactionIds + item.id else onEdit(item) } }
                 }
             }
         }
