@@ -487,9 +487,15 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                                     if (remaining <= 0.0) Text("Meta alcançada!", color = Green, fontSize = 11.sp)
                                     else if (daysLeft > 0) {
                                         val perDay = remaining / daysLeft
-                                        Text("Guardar " + money.format(perDay) + "/dia" + (if (daysLeft >= 7) " • " + money.format(perDay * 7) + "/semana" else "") + (if (daysLeft >= 30) " • " + money.format(perDay * 30) + "/mês" else ""), color = Accent, fontSize = 11.sp)
+                                        val perWeek = remaining / ((daysLeft + 6L) / 7L).coerceAtLeast(1L)
+                                        val monthParts = ((daysLeft + 29L) / 30L).coerceAtLeast(1L)
+                                        val perMonth = remaining / monthParts
+                                        Text("Guardar " + money.format(perDay) + "/dia • " + money.format(perWeek) + "/semana • " + money.format(perMonth) + "/mês", color = Accent, fontSize = 11.sp)
                                     } else Text("Prazo encerrado. Recalcule o objetivo.", color = Red, fontSize = 11.sp)
-                                } else Text("Sem data limite", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                } else {
+                                    Text("Sem data limite", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                    Text("Guardar " + money.format(remaining) + "/mês (valor restante total)", color = Accent, fontSize = 11.sp)
+                                }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -499,6 +505,8 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                             TextButton(onClick = { selected = goal; amount = ""; withdrawal = false }) { Text("Adicionar valor") }
                             TextButton(onClick = { selected = goal; amount = ""; withdrawal = true }) { Text("Retirar valor") }
                             TextButton(onClick = { historyTarget = goal }) { Text("Histórico") }
+                            TextButton(onClick = { onEditGoal(goal) }) { Text("Editar") }
+                            TextButton(onClick = { deleteTarget = goal }) { Text("Excluir", color = Red) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = {
