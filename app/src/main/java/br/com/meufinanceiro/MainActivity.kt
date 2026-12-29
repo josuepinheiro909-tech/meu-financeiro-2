@@ -331,6 +331,7 @@ fun FinanceApp() {
     var showGoal by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
     var openGoalId by remember { mutableStateOf<String?>(null) }
+    var collapsedGoalGroups by remember { mutableStateOf(setOf<String>()) }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
 
     fun saveTransactions(list: List<Transaction>) {
