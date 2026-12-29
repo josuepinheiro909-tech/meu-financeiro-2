@@ -55,6 +55,7 @@ private val GOALS_KEY = stringPreferencesKey("goals")
 private val GOAL_DEPOSITS_KEY = stringPreferencesKey("goal_deposits")
 private val ACCENT_KEY = stringPreferencesKey("accent_color")
 private val THEME_KEY = stringPreferencesKey("theme_mode")
+private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
 private val Accent = Color(0xFF8B80F9)
@@ -82,6 +83,7 @@ private fun moneyInput(value: Double): String =
     String.format(Locale.US, "%.2f", value).replace(".", ",")
 
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
+data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long)
 data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String)
 data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false)
 
@@ -101,6 +103,34 @@ private fun decodeTransactions(raw: String?): List<Transaction> = try {
         } }
     }
 } catch (_: Exception) { emptyList() }
+
+private fun encodeRecurrences(items: List<RecurringTransaction>): String = JSONArray().apply {
+    items.forEach { r -> put(JSONObject().apply {
+        put("id", r.id); put("title", r.title); put("category", r.category); put("amount", r.amount)
+        put("income", r.income); put("frequency", r.frequency); put("nextDate", r.nextDate)
+    }) }
+}.toString()
+
+private fun decodeRecurrences(raw: String?): List<RecurringTransaction> = try {
+    if (raw.isNullOrBlank()) emptyList() else {
+        val a = JSONArray(raw)
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+            RecurringTransaction(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
+                o.optString("category", "Geral"), o.optDouble("amount"), o.optBoolean("income"),
+                o.optString("frequency", "Mensal"), o.optLong("nextDate", System.currentTimeMillis()))
+        } }
+    }
+} catch (_: Exception) { emptyList() }
+
+private fun advanceRecurrence(time: Long, frequency: String): Long =
+    java.util.Calendar.getInstance().apply {
+        timeInMillis = time
+        when (frequency) {
+            "Diário" -> add(java.util.Calendar.DAY_OF_YEAR, 1)
+            "Semanal" -> add(java.util.Calendar.WEEK_OF_YEAR, 1)
+            else -> add(java.util.Calendar.MONTH, 1)
+        }
+    }.timeInMillis
 
 private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
     items.forEach { g -> put(JSONObject().apply {
@@ -146,6 +176,30 @@ fun FinanceApp() {
     val transactions = remember(prefs[TRANSACTIONS_KEY]) { decodeTransactions(prefs[TRANSACTIONS_KEY]) }
     val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
     val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
+    val recurrences = remember(prefs[RECURRENCES_KEY]) { decodeRecurrences(prefs[RECURRENCES_KEY]) }
+    LaunchedEffect(prefs[RECURRENCES_KEY]) {
+        val now = System.currentTimeMillis()
+        val due = recurrences.filter { it.nextDate <= now }
+        if (due.isNotEmpty()) {
+            context.financeDataStore.edit { preferences ->
+                val currentTransactions = decodeTransactions(preferences[TRANSACTIONS_KEY])
+                val currentRules = decodeRecurrences(preferences[RECURRENCES_KEY])
+                val generated = mutableListOf<Transaction>()
+                val updatedRules = currentRules.map { rule ->
+                    var next = rule.nextDate
+                    var count = 0
+                    while (next <= now && count < 500) {
+                        generated.add(Transaction(UUID.randomUUID().toString(), rule.title, rule.category, rule.amount, rule.income, next))
+                        next = advanceRecurrence(next, rule.frequency)
+                        count++
+                    }
+                    rule.copy(nextDate = next)
+                }
+                if (generated.isNotEmpty()) preferences[TRANSACTIONS_KEY] = encodeTransactions(generated + currentTransactions)
+                preferences[RECURRENCES_KEY] = encodeRecurrences(updatedRules)
+            }
+        }
+    }
     val accentName = prefs[ACCENT_KEY] ?: "Roxo"
     val themeMode = prefs[THEME_KEY] ?: "Sistema"
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
@@ -173,6 +227,7 @@ fun FinanceApp() {
                 val root = JSONObject().put("transactions", JSONArray(encodeTransactions(transactions)))
                     .put("goals", JSONArray(encodeGoals(goals)))
                     .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
+                    .put("recurrences", JSONArray(encodeRecurrences(recurrences)))
                     .put("accentColor", accentName)
                 val output = context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Não foi possível abrir o arquivo.")
                 output.use { it.write(root.toString(2).toByteArray()) }
@@ -192,9 +247,11 @@ fun FinanceApp() {
                 val newTransactions = decodeTransactions(transactionsArray.toString())
                 val newGoals = decodeGoals(goalsArray.toString())
                 val newDeposits = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
+                val newRecurrences = decodeRecurrences(root.optJSONArray("recurrences")?.toString())
                 require(newTransactions.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 }) { "Lançamento inválido." }
                 require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() }) { "Meta inválida." }
                 require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { goal -> goal.id == it.goalId } }) { "Histórico inválido." }
+                require(newRecurrences.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 && it.frequency in listOf("Diário", "Semanal", "Mensal") }) { "Recorrência inválida." }
                 val restoredAccent = root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }
                 scope.launch {
                     try {
@@ -202,6 +259,7 @@ fun FinanceApp() {
                             preferences[TRANSACTIONS_KEY] = encodeTransactions(newTransactions)
                             preferences[GOALS_KEY] = encodeGoals(newGoals)
                             preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(newDeposits)
+                            preferences[RECURRENCES_KEY] = encodeRecurrences(newRecurrences)
                             if (restoredAccent != null) preferences[ACCENT_KEY] = restoredAccent
                         }
                         Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
@@ -247,9 +305,18 @@ fun FinanceApp() {
         }
 
         if (showTransaction) {
-            TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income ->
+            TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income, frequency ->
                 val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title, category, amount, income, editing?.date ?: System.currentTimeMillis())
                 saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
+                if (editing == null && frequency != "Nunca") {
+                    val firstNext = advanceRecurrence(item.date, frequency)
+                    scope.launch {
+                        context.financeDataStore.edit { preferences ->
+                            val current = decodeRecurrences(preferences[RECURRENCES_KEY])
+                            preferences[RECURRENCES_KEY] = encodeRecurrences(current + RecurringTransaction(UUID.randomUUID().toString(), title, category, amount, income, frequency, firstNext))
+                        }
+                    }
+                }
                 showTransaction = false; editing = null
             }
         }
@@ -590,11 +657,12 @@ fun SettingsRow(title: String, subtitle: String) {
 }
 
 @Composable
-fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean) -> Unit) {
+fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean, String) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.let { moneyInput(it) } ?: "") }
     var income by remember(existing?.id) { mutableStateOf(existing?.income ?: false) }
+    var frequency by remember(existing?.id) { mutableStateOf("Nunca") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -615,11 +683,20 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     Spacer(Modifier.width(8.dp))
                     FilterChip(income, { income = true }, label = { Text("Entrada") })
                 }
+                if (existing == null) {
+                    Text("Repetir lançamento", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Nunca", "Diário", "Semanal", "Mensal").forEach { option ->
+                            FilterChip(selected = frequency == option, onClick = { frequency = option }, label = { Text(option) })
+                        }
+                    }
+                    Text("O próximo lançamento será criado automaticamente quando você abrir o aplicativo após a data prevista.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
             }
         },
         confirmButton = { TextButton(onClick = {
             val value = parseMoney(amount)
-            if (title.isNotBlank() && value != null) onSave(title.trim(), category.trim().ifBlank { "Geral" }, value, income)
+            if (title.isNotBlank() && value != null) onSave(title.trim(), category.trim().ifBlank { "Geral" }, value, income, frequency)
         }) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
