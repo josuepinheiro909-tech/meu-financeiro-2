@@ -914,6 +914,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Text(when(period) { "Horas" -> "Resultado por hora"; "Dias" -> "Resultado por dia até o fim do mês"; "Semanas" -> "Resultado nas quatro semanas do mês"; else -> "Todos os meses do ano" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Canvas(Modifier.width((chart.size * 34).coerceAtLeast(320).dp).height(170.dp)) {
                     if (chart.isNotEmpty()) {
                         val ys=chart.map { it.second.toFloat() }; val low=minOf(0f,ys.minOrNull()?:0f); val high=maxOf(0f,ys.maxOrNull()?:0f); val range=(high-low).coerceAtLeast(1f)
