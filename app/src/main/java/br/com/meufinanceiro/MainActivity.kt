@@ -105,7 +105,7 @@ private fun moneyInput(value: Double): String =
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long, val goalId: String? = null)
 data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L)
-data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false)
+data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false, val title: String = "")
 
 private fun encodeTransactions(items: List<Transaction>): String = JSONArray().apply {
     items.forEach { t -> put(JSONObject().apply {
@@ -160,14 +160,14 @@ private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
 }.toString()
 
 private fun encodeGoalDeposits(items: List<GoalDeposit>): String = JSONArray().apply {
-    items.forEach { d -> put(JSONObject().apply { put("id", d.id); put("goalId", d.goalId); put("amount", d.amount); put("date", d.date); put("isWithdrawal", d.isWithdrawal) }) }
+    items.forEach { d -> put(JSONObject().apply { put("id", d.id); put("goalId", d.goalId); put("amount", d.amount); put("date", d.date); put("isWithdrawal", d.isWithdrawal); put("title", d.title) }) }
 }.toString()
 
 private fun decodeGoalDeposits(raw: String?): List<GoalDeposit> = try {
     if (raw.isNullOrBlank()) emptyList() else {
         val a = JSONArray(raw)
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
-            GoalDeposit(o.optString("id", UUID.randomUUID().toString()), o.optString("goalId"), o.optDouble("amount"), o.optLong("date", System.currentTimeMillis()), o.optBoolean("isWithdrawal", false))
+            GoalDeposit(o.optString("id", UUID.randomUUID().toString()), o.optString("goalId"), o.optDouble("amount"), o.optLong("date", System.currentTimeMillis()), o.optBoolean("isWithdrawal", false), o.optString("title"))
         } }
     }
 } catch (_: Exception) { emptyList() }
@@ -206,17 +206,28 @@ fun FinanceApp() {
                 val currentTransactions = decodeTransactions(preferences[TRANSACTIONS_KEY])
                 val currentRules = decodeRecurrences(preferences[RECURRENCES_KEY])
                 val generated = mutableListOf<Transaction>()
+                val generatedGoalDeposits = mutableListOf<GoalDeposit>()
+                val goalChanges = mutableMapOf<String, Double>()
                 val updatedRules = currentRules.map { rule ->
                     var next = rule.nextDate
                     var count = 0
                     while (next <= now && count < 500) {
-                        generated.add(Transaction(UUID.randomUUID().toString(), rule.title.ifBlank { rule.category }, rule.category, rule.amount, rule.income, next))
+                        if (rule.goalId == null) generated.add(Transaction(UUID.randomUUID().toString(), rule.title.ifBlank { rule.category }, rule.category, rule.amount, rule.income, next))
+                        else {
+                            generatedGoalDeposits.add(GoalDeposit(UUID.randomUUID().toString(), rule.goalId, rule.amount, next, !rule.income, rule.title.ifBlank { "Lançamento recorrente" }))
+                            goalChanges[rule.goalId] = (goalChanges[rule.goalId] ?: 0.0) + if (rule.income) rule.amount else -rule.amount
+                        }
                         next = advanceRecurrence(next, rule.frequency)
                         count++
                     }
                     rule.copy(nextDate = next)
                 }
                 if (generated.isNotEmpty()) preferences[TRANSACTIONS_KEY] = encodeTransactions(generated + currentTransactions)
+                if (generatedGoalDeposits.isNotEmpty()) {
+                    preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(generatedGoalDeposits + decodeGoalDeposits(preferences[GOAL_DEPOSITS_KEY]))
+                    val currentGoals = decodeGoals(preferences[GOALS_KEY])
+                    preferences[GOALS_KEY] = encodeGoals(currentGoals.map { g -> g.copy(saved = g.saved + (goalChanges[g.id] ?: 0.0)) })
+                }
                 preferences[RECURRENCES_KEY] = encodeRecurrences(updatedRules)
             }
         }
@@ -343,11 +354,16 @@ fun FinanceApp() {
                 when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
                 1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteMany = { selected -> saveTransactions(transactions.filterNot { t -> selected.any { it.id == t.id } }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
-                2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal ->
+                2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
                     if (amount > 0.0) {
-                        saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal))
+                        saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal, title))
                         saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
                     }
+                }, onAddRecurring = { goal, title, amount, withdrawal, frequency ->
+                    scope.launch { context.financeDataStore.edit { pref ->
+                        val current = decodeRecurrences(pref[RECURRENCES_KEY])
+                        pref[RECURRENCES_KEY] = encodeRecurrences(current + RecurringTransaction(UUID.randomUUID().toString(), title, "Meta", amount, !withdrawal, frequency, System.currentTimeMillis(), goal.id))
+                    } }
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) }, onDeleteMany = { selected -> val ids = selected.map { it.id }.toSet(); saveGoals(goals.filterNot { it.id in ids }); saveDeposits(deposits.filterNot { it.goalId in ids }) },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
@@ -607,7 +623,8 @@ fun GoalsScreen(
     modifier: Modifier = Modifier,
     openGoalId: String?,
     onOpenGoalHandled: () -> Unit,
-    onMoveMoney: (Goal, Double, Boolean) -> Unit,
+    onMoveMoney: (Goal, Double, Boolean, String) -> Unit,
+    onAddRecurring: (Goal, String, Double, Boolean, String) -> Unit,
     onDelete: (Goal) -> Unit,
     onDeleteMany: (List<Goal>) -> Unit,
     onEditGoal: (Goal) -> Unit,
@@ -617,6 +634,12 @@ fun GoalsScreen(
     var selectedGoalId by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
+    var movementTitle by remember { mutableStateOf("") }
+    var recurringTitle by remember { mutableStateOf("") }
+    var recurringAmount by remember { mutableStateOf("0,0") }
+    var recurringWithdrawal by remember { mutableStateOf(false) }
+    var recurringFrequency by remember { mutableStateOf("Mês") }
+    var showRecurringDialog by remember { mutableStateOf(false) }
     var withdrawal by remember { mutableStateOf(false) }
     var showMoneyDialog by remember { mutableStateOf(false) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
@@ -712,9 +735,10 @@ fun GoalsScreen(
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = { selected = goal; amount = ""; withdrawal = false; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Adicionar") }
-                OutlinedButton(onClick = { selected = goal; amount = ""; withdrawal = true; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Retirar") }
+                Button(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = false; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Adicionar lançamento") }
+                OutlinedButton(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = true; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Retirar") }
             }
+            OutlinedButton(onClick = { recurringTitle = ""; recurringAmount = "0,0"; recurringWithdrawal = false; recurringFrequency = "Mês"; showRecurringDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("＋ Lançamento recorrente") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { onEditGoal(goal) }, modifier = Modifier.weight(1f)) { Text("Editar") }
                 OutlinedButton(onClick = { deadlineText = if (goal.deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else ""; showDeadlineDialog = true }, modifier = Modifier.weight(1f)) { Text(if (goal.deadline > 0L) "Alterar prazo" else "Definir prazo") }
@@ -726,7 +750,7 @@ fun GoalsScreen(
             else history.forEach { item ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (item.isWithdrawal) "Retirada" else "Adição", fontWeight = FontWeight.Medium)
+                        Text(item.title.ifBlank { if (item.isWithdrawal) "Retirada" else "Adição" }, fontWeight = FontWeight.Medium)
                         Text(SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale("pt","BR")).format(Date(item.date)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                     Text((if (item.isWithdrawal) "−" else "+") + money.format(item.amount), color = if (item.isWithdrawal) Red else Green, fontWeight = FontWeight.Bold)
@@ -743,22 +767,41 @@ fun GoalsScreen(
         AlertDialog(onDismissRequest = { showMoneyDialog = false; confirmNegativeWithdrawal = null },
             title = { Text(if (withdrawal) "Retirar" else "Adicionar") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(movementTitle, { movementTitle = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,0") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
                 parseMoney(amount)?.let { value ->
                     if (withdrawal && goal.saved - value < 0.0) confirmNegativeWithdrawal = value
-                    else { onMoveMoney(goal, value, withdrawal); showMoneyDialog = false }
+                    else { onMoveMoney(goal, value, withdrawal, movementTitle.ifBlank { if (withdrawal) "Retirada" else "Adição" }); showMoneyDialog = false }
                 }
             }) { Text(if (withdrawal) "Retirar" else "Adicionar") } },
             dismissButton = { TextButton(onClick = { showMoneyDialog = false }) { Text("Cancelar") } })
         confirmNegativeWithdrawal?.let { value ->
             AlertDialog(onDismissRequest = { confirmNegativeWithdrawal = null }, title = { Text("Confirmar saldo negativo?") },
                 text = { Text("Essa retirada deixará sua meta com saldo negativo de ${money.format(goal.saved-value)}. Deseja continuar?") },
-                confirmButton = { TextButton(onClick = { onMoveMoney(goal, value, true); confirmNegativeWithdrawal = null; showMoneyDialog = false }) { Text("Continuar") } },
+                confirmButton = { TextButton(onClick = { onMoveMoney(goal, value, true, movementTitle.ifBlank { "Retirada" }); confirmNegativeWithdrawal = null; showMoneyDialog = false }) { Text("Continuar") } },
                 dismissButton = { TextButton(onClick = { confirmNegativeWithdrawal = null }) { Text("Cancelar") } })
         }
+    }
+    if (showRecurringDialog && currentGoal != null) {
+        val goal = currentGoal
+        AlertDialog(onDismissRequest = { showRecurringDialog = false }, title = { Text("Lançamento recorrente da meta") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(recurringTitle, { recurringTitle = it }, label = { Text("Descrição") }, singleLine = true)
+                OutlinedTextField(recurringAmount, { recurringAmount = centsInput(it) }, label = { Text("Valor (R$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = !recurringWithdrawal, onClick = { recurringWithdrawal = false }, label = { Text("Adicionar") })
+                    FilterChip(selected = recurringWithdrawal, onClick = { recurringWithdrawal = true }, label = { Text("Retirar") })
+                }
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Dia", "Semana", "Mês").forEach { option -> FilterChip(selected = recurringFrequency == option, onClick = { recurringFrequency = option }, label = { Text(option) }) }
+                }
+                Text("A repetição será registrada quando o aplicativo abrir ou estiver em uso.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            } },
+            confirmButton = { TextButton(onClick = { parseMoney(recurringAmount)?.let { onAddRecurring(goal, recurringTitle.ifBlank { "Lançamento recorrente" }, it, recurringWithdrawal, recurringFrequency); showRecurringDialog = false } }) { Text("Salvar repetição") } },
+            dismissButton = { TextButton(onClick = { showRecurringDialog = false }) { Text("Cancelar") } })
     }
     if (showDeadlineDialog && currentGoal != null) {
         val goal = currentGoal
