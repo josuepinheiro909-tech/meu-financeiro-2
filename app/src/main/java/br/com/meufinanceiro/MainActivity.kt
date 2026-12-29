@@ -389,13 +389,13 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = Color(0xFF1B1D22), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = Color(0xFFFFFFFF), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
+    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = if (backgroundName.startsWith("#")) 0.84f else 1f), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = if (backgroundName.startsWith("#")) 0.84f else 1f), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
         if (!unlocked) {
             PinLockScreen(onUnlock = { entered -> if (hashPin(entered) == savedPinHash) unlocked = true })
             return@MaterialTheme
         }
         Scaffold(
-            containerColor = if (backgroundImageUri == null) MaterialTheme.colorScheme.background else Color.Transparent,
+            containerColor = Color.Transparent,
             floatingActionButton = {
                 if (tab == 0 || tab == 1) FloatingActionButton(
                     onClick = { if (tab == 2) showGoal = true else { editing = null; showTransaction = true } },
@@ -403,7 +403,7 @@ fun FinanceApp() {
                 ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
             },
             bottomBar = {
-                NavigationBar(containerColor = appBackground) {
+                NavigationBar(containerColor = appBackground.copy(alpha = if (backgroundName.startsWith("#")) 0.84f else 1f)) {
                     NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
                     NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos") })
                     NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas") })
@@ -632,34 +632,39 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Column(Modifier.fillMaxWidth()) {
             Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!selectingTransactions) TextButton(onClick = { showEditPicker = true }) { Text("Editar") }
-                TextButton(onClick = { selectingTransactions = !selectingTransactions; selectedTransactionIds = emptySet() }) { Text(if (selectingTransactions) "Cancelar" else "Selecionar") }
-                if (selectingTransactions) TextButton(onClick = { confirmBulkDelete = true }, enabled = selectedTransactionIds.isNotEmpty()) { Text("Excluir (${selectedTransactionIds.size})", color = Red) }
-                else TextButton(onClick = { showDeletePicker = true }) { Text("Excluir", color = Red) }
-            }
-        }
-        if (recurrences.isNotEmpty()) {
-            Text("Repetições ativas", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-            recurrences.forEach { rule ->
-                Card(Modifier.fillMaxWidth().padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(rule.title.ifBlank { rule.category }, fontWeight = FontWeight.SemiBold)
-                            Text("${rule.frequency} • ${money.format(rule.amount)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        }
-                        Text("Ativa", color = Green, fontSize = 11.sp)
-                    }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!selectingTransactions) {
+                    OutlinedButton(onClick = { showEditPicker = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Editar") }
+                    OutlinedButton(onClick = { showDeletePicker = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Excluir", color = Red) }
+                    OutlinedButton(onClick = { selectingTransactions = true; selectedTransactionIds = emptySet() }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("☐ Selecionar") }
+                } else {
+                    OutlinedButton(onClick = { selectingTransactions = false; selectedTransactionIds = emptySet() }, modifier = Modifier.weight(1f)) { Text("Cancelar") }
+                    OutlinedButton(onClick = { confirmBulkDelete = true }, enabled = selectedTransactionIds.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Excluir (${selectedTransactionIds.size})", color = Red) }
                 }
             }
         }
         OutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Procurar lançamento") }, placeholder = { Text("Nome, categoria, valor ou data") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-            listOf("Todos", "Entradas", "Despesas").forEach { option ->
+        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf("Todos", "Entradas", "Despesas", "Repetições").forEach { option ->
                 FilterChip(filter == option, { filter = option; selectedTransactionIds = emptySet() }, label = { Text(option) })
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (filter == "Repetições") {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(recurrences, key = { "rec_" + it.id }) { rule ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(rule.title.ifBlank { rule.category }, fontWeight = FontWeight.SemiBold)
+                                Text("${rule.frequency} • ${money.format(rule.amount)} • ${if (rule.income) "Entrada" else "Despesa"}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            }
+                            TextButton(onClick = { confirmDeleteRule = rule }) { Text("Excluir", color = Red) }
+                        }
+                    }
+                }
+                if (recurrences.isEmpty()) item { Text("Nenhuma repetição ativa.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { item ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (selectingTransactions) Checkbox(checked = item.id in selectedTransactionIds, onCheckedChange = { checked -> selectedTransactionIds = if (checked) selectedTransactionIds + item.id else selectedTransactionIds - item.id })
@@ -816,6 +821,28 @@ fun GoalsScreen(
                                         LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                                         Text(money.format(goal.saved) + " / " + money.format(goal.target), color = financialColor(goal.saved))
                                         if (goal.deadline > 0L) Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                    }
+                                    if (goalOrder == "Personalizada" && !selectingGoals) {
+                                        Column {
+                                            IconButton(onClick = {
+                                                val index = goals.indexOfFirst { it.id == goal.id }
+                                                if (index > 0) {
+                                                    val reordered = goals.toMutableList()
+                                                    val moved = reordered.removeAt(index)
+                                                    reordered.add(index - 1, moved)
+                                                    onReorderGoals(reordered)
+                                                }
+                                            }, enabled = goals.indexOfFirst { it.id == goal.id } > 0) { Text("↑", fontSize = 20.sp) }
+                                            IconButton(onClick = {
+                                                val index = goals.indexOfFirst { it.id == goal.id }
+                                                if (index >= 0 && index < goals.lastIndex) {
+                                                    val reordered = goals.toMutableList()
+                                                    val moved = reordered.removeAt(index)
+                                                    reordered.add(index + 1, moved)
+                                                    onReorderGoals(reordered)
+                                                }
+                                            }, enabled = goals.indexOfFirst { it.id == goal.id } in 0 until goals.lastIndex) { Text("↓", fontSize = 20.sp) }
+                                        }
                                     }
                                 }
                             }
