@@ -67,6 +67,7 @@ private val THEME_KEY = stringPreferencesKey("theme_mode")
 private val BACKGROUND_KEY = stringPreferencesKey("background_color")
 private val BACKGROUND_IMAGE_KEY = stringPreferencesKey("background_image_uri")
 private val BACKUP_TREE_KEY = stringPreferencesKey("backup_tree_uri")
+private val BACKUP_NAME_KEY = stringPreferencesKey("backup_name")
 private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
@@ -81,18 +82,20 @@ private fun financialColor(value: Double): Color = when {
 }
 
 private fun centsInput(raw: String): String {
-    val digits = raw.filter { it.isDigit() }.take(12)
-    if (digits.isEmpty()) return ""
+    val digits = raw.filter { it.isDigit() }.take(15)
     val cents = digits.toLongOrNull() ?: 0L
-    return String.format(Locale.US, "%.2f", cents / 100.0).replace(".", ",")
+    val whole = cents / 100L
+    val fraction = (cents % 100L).toString().padStart(2, '0')
+    val grouped = whole.toString().reversed().chunked(3).joinToString(".").reversed()
+    return "$grouped,$fraction"
 }
 
 private fun isMoneyInputValid(raw: String): Boolean =
-    raw.isBlank() || raw.matches(Regex("^\\d+(?:,\\d{0,2})?$"))
+    raw.isBlank() || raw.matches(Regex("^\\d{1,3}(?:\\.\\d{3})*,\\d{2}$")) || raw.matches(Regex("^\\d+,\\d{2}$"))
 
 private fun parseMoney(raw: String): Double? {
     val value = raw.trim().replace("R$", "").replace(" ", "").replace(".", "").replace(",", ".")
-    if (value.isEmpty() || !value.matches(Regex("^\\d+(?:\\.\\d{0,2})?$"))) return null
+    if (value.isEmpty() || !value.matches(Regex("^\\d+(?:\\.\\d{1,2})?$"))) return null
     return value.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
 }
 
@@ -100,7 +103,7 @@ private fun moneyInput(value: Double): String =
     String.format(Locale.US, "%.2f", value).replace(".", ",")
 
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
-data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long)
+data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long, val goalId: String? = null)
 data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L)
 data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false)
 
@@ -124,7 +127,7 @@ private fun decodeTransactions(raw: String?): List<Transaction> = try {
 private fun encodeRecurrences(items: List<RecurringTransaction>): String = JSONArray().apply {
     items.forEach { r -> put(JSONObject().apply {
         put("id", r.id); put("title", r.title); put("category", r.category); put("amount", r.amount)
-        put("income", r.income); put("frequency", r.frequency); put("nextDate", r.nextDate)
+        put("income", r.income); put("frequency", r.frequency); put("nextDate", r.nextDate); r.goalId?.let { put("goalId", it) }
     }) }
 }.toString()
 
@@ -134,7 +137,7 @@ private fun decodeRecurrences(raw: String?): List<RecurringTransaction> = try {
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
             RecurringTransaction(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
                 o.optString("category", "Geral"), o.optDouble("amount"), o.optBoolean("income"),
-                o.optString("frequency", "Mensal"), o.optLong("nextDate", System.currentTimeMillis()))
+                o.optString("frequency", "Mensal"), o.optLong("nextDate", System.currentTimeMillis()), o.optString("goalId").takeIf { it.isNotBlank() })
         } }
     }
 } catch (_: Exception) { emptyList() }
@@ -225,8 +228,10 @@ fun FinanceApp() {
     val backupTreeUri = prefs[BACKUP_TREE_KEY]
     var backupFiles by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var showBackupFiles by remember { mutableStateOf(false) }
+    var showBackupName by remember { mutableStateOf(false) }
+    var backupName by remember { mutableStateOf("") }
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
-    val accentColor = when (accentName) { "Preto" -> Color.Black; "Azul" -> Color(0xFF1976D2); else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color.Black) }
+    val accentColor = when (accentName) { "Preto" -> Color(0xFF30343B); "Azul" -> Color(0xFF1976D2); else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF30343B)) }
     val appBackground = when (backgroundName) {
         "Preto" -> if (useDark) Color(0xFF000000) else Color(0xFFF2F2F2)
         "Azul" -> if (useDark) Color(0xFF102A50) else Color(0xFFEAF2FC)
@@ -259,15 +264,16 @@ fun FinanceApp() {
     fun saveBackupIntoFolder() {
         try {
             val folder = backupDirectory() ?: throw IllegalStateException()
-            val file = folder.createFile("application/json", "backup-${System.currentTimeMillis()}.json") ?: throw IllegalStateException()
+            val safeName = backupName.trim().replace(Regex("[^A-Za-z0-9À-ÿ _-]"), "").replace(Regex("\\s+"), "_").take(50).ifBlank { "Backup" }
+            val file = folder.createFile("application/json", safeName + "-" + System.currentTimeMillis() + ".json") ?: throw IllegalStateException()
             val data = JSONObject().put("transactions", JSONArray(encodeTransactions(transactions)))
                 .put("goals", JSONArray(encodeGoals(goals)))
                 .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
                 .put("recurrences", JSONArray(encodeRecurrences(recurrences)))
-                .put("accentColor", accentName).put("backgroundColor", backgroundName)
+                 .put("accentColor", accentName).put("backgroundColor", backgroundName).put("backupName", backupName)
             context.contentResolver.openOutputStream(file.uri)?.use { it.write(data.toString(2).toByteArray()) }
                 ?: throw IllegalStateException()
-            Toast.makeText(context, "Backup salvo na pasta Meu Financeiro.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Backup '$safeName' salvo na pasta Meu Financeiro.", Toast.LENGTH_LONG).show()
         } catch (_: Exception) { Toast.makeText(context, "Não foi possível salvar o backup.", Toast.LENGTH_LONG).show() }
     }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -310,7 +316,7 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = if (useDark) darkColorScheme(primary = accentColor, secondary = accentColor, background = appBackground, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White) else lightColorScheme(primary = accentColor, secondary = accentColor, background = appBackground, surface = Color.White, onBackground = Color(0xFF171717), onSurface = Color(0xFF171717))) {
+    MaterialTheme(colorScheme = if (useDark) darkColorScheme(primary = accentColor, onPrimary = Color.White, secondary = accentColor, onSecondary = Color.White, background = appBackground, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White) else lightColorScheme(primary = accentColor, onPrimary = Color.White, secondary = accentColor, onSecondary = Color.White, background = appBackground, surface = Color.White, onBackground = Color(0xFF171717), onSurface = Color(0xFF171717))) {
         Scaffold(
             containerColor = if (backgroundImageUri == null) MaterialTheme.colorScheme.background else Color.Transparent,
             floatingActionButton = {
@@ -345,11 +351,17 @@ fun FinanceApp() {
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) }, onDeleteMany = { selected -> val ids = selected.map { it.id }.toSet(); saveGoals(goals.filterNot { it.id in ids }); saveDeposits(deposits.filterNot { it.goalId in ids }) },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
-                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { if (backupTreeUri == null) folderPicker.launch(null) else saveBackupIntoFolder() }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } })
+                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } })
                 }
             }
         }
 
+        if (showBackupName) {
+            AlertDialog(onDismissRequest = { showBackupName = false }, title = { Text("Nome do backup") },
+                text = { OutlinedTextField(backupName, { backupName = it }, label = { Text("Nome para identificar") }, placeholder = { Text("Ex.: Fechamento de dezembro") }, singleLine = true) },
+                confirmButton = { TextButton(onClick = { showBackupName = false; if (backupTreeUri == null) folderPicker.launch(null) else saveBackupIntoFolder() }) { Text("Salvar backup") } },
+                dismissButton = { TextButton(onClick = { showBackupName = false }) { Text("Cancelar") } })
+        }
         if (showBackupFiles) {
             AlertDialog(onDismissRequest = { showBackupFiles = false }, title = { Text("Backups — Meu Financeiro") },
                 text = {
@@ -710,7 +722,7 @@ fun GoalsScreen(
         AlertDialog(onDismissRequest = { showMoneyDialog = false; confirmNegativeWithdrawal = null },
             title = { Text(if (withdrawal) "Retirar" else "Adicionar") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,0") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
@@ -737,7 +749,10 @@ fun GoalsScreen(
                     OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,1); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }) { Text("1 mês") }
                     OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,3); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }) { Text("3 meses") }
                 }
-                OutlinedTextField(deadlineText, {}, label = { Text("Prazo (DD/MM/AAAA)") }, placeholder = { Text("Escolha no calendário") }, singleLine = true, readOnly = true, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = {
+                    val c = java.util.Calendar.getInstance()
+                    DatePickerDialog(context, { _, y, m, d -> deadlineText = String.format(Locale("pt","BR"), "%02d/%02d/%04d", d,m+1,y); invalidDeadline = false }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (deadlineText.isBlank()) "Escolher data no calendário" else deadlineText) }
                 TextButton(onClick = {
                     val c = java.util.Calendar.getInstance()
                     DatePickerDialog(context, { _, y, m, d ->
@@ -1058,7 +1073,8 @@ fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, 
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(title,{title=it},label={Text("Nome da meta")},singleLine=true)
-            Text("Escolha um símbolo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text("Escolha um símbolo ou digite um do seu teclado", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Símbolo personalizado") }, singleLine = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("🎯", "💰", "🏠", "🚗", "🏍️", "✈️", "🎓", "💻", "📱", "🎮", "❤️", "🛍️", "📚", "🧳").forEach { option ->
                     FilterChip(selected = emoji == option, onClick = { emoji = option }, label = { Text(option) })
