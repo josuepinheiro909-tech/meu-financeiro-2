@@ -1080,9 +1080,9 @@ fun SettingsScreen(
                 }
                 Text("Cor de fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { paletteTarget = "background" }, modifier = Modifier.weight(1f)) { Text("Cor") }
-                    OutlinedButton(onClick = { onBackgroundChange("Transparente") }, modifier = Modifier.weight(1f)) { Text("Transparência") }
-                    OutlinedButton(onClick = { onBackgroundChange("Preto") }, modifier = Modifier.weight(1f)) { Text("Preto") }
+                    OutlinedButton(onClick = { onBackgroundChange("Preto") }, modifier = Modifier.weight(1f)) { Text("Padrão") }
+                    OutlinedButton(onClick = { paletteTarget = "opacity" }, modifier = Modifier.weight(1f)) { Text("Transparência") }
+                    OutlinedButton(onClick = { paletteTarget = "background" }, modifier = Modifier.weight(1f)) { Text("Outras") }
                 }
                 OutlinedButton(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (backgroundImageUri == null) "Escolher foto da galeria" else "Trocar foto do fundo")
@@ -1100,7 +1100,31 @@ fun SettingsScreen(
         SettingsRow("Segurança", "O bloqueio por PIN e biometria ainda não está disponível.")
         SettingsRow("Armazenamento", "Os dados ficam salvos neste aparelho. O backup na nuvem ainda não está disponível.")
     }
-    if (paletteTarget != null) {
+    if (paletteTarget == "opacity") {
+        val currentColor = runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black)
+        var opacity by remember(backgroundName) { mutableFloatStateOf(currentColor.alpha * 100f) }
+        AlertDialog(
+            onDismissRequest = { paletteTarget = null },
+            title = { Text("Transparência do fundo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Opacidade: ${opacity.toInt()}%", color = MaterialTheme.colorScheme.onSurface)
+                    Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0f..100f)
+                    Text("0% = totalmente transparente • 100% = cor sólida", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Box(Modifier.fillMaxWidth().height(42.dp).background(currentColor.copy(alpha = opacity / 100f), MaterialTheme.shapes.medium).border(1.dp, Color.White, MaterialTheme.shapes.medium))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val adjusted = currentColor.copy(alpha = opacity / 100f)
+                    onBackgroundChange(String.format(Locale.US, "#%08X", adjusted.toArgb()))
+                    paletteTarget = null
+                }) { Text("Aplicar") }
+            },
+            dismissButton = { TextButton(onClick = { paletteTarget = null }) { Text("Cancelar") } }
+        )
+    }
+    if (paletteTarget == "accent" || paletteTarget == "background") {
         AlertDialog(onDismissRequest = { paletteTarget = null }, title = { Text("Escolha uma cor") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1111,7 +1135,7 @@ fun SettingsScreen(
                                     val hex = String.format(Locale.US, "#%08X", color.toArgb())
                                     if (paletteTarget == "accent") onAccentChange(hex) else onBackgroundChange(hex)
                                     paletteTarget = null
-                                }.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                                }.border(1.dp, Color.White, CircleShape))
                             }
                         }
                     }
