@@ -683,9 +683,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
         SummaryCard("Quantidade de lançamentos", items.size.toString(), Accent)
         Text("Metas financeiras", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         SummaryCard("Metas criadas", goals.size.toString(), Accent)
-        SummaryCard("Total guardado nas metas", money.format(goals.sumOf { it.saved }), financialColor(goals.sumOf { it.saved }))
-        SummaryCard("Depósitos e retiradas registrados", deposits.size.toString(), Accent)
-        Text("Total acumulado", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Saldo por meta", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         goals.forEach { goal ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(goal.title, color = MaterialTheme.colorScheme.onSurfaceVariant)
