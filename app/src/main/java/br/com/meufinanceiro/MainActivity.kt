@@ -526,7 +526,7 @@ fun FinanceApp() {
                 val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title.ifBlank { category }, category, amount, income, transactionDate)
                 saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
                 scope.launch { context.financeDataStore.edit { pref ->
-                    pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]) + item.category); pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]).filterNot { !it.equals(item.category, true) })
+                    pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]) + item.category); pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]).filterNot { it.equals(item.category, true) })
                 } }
                 if (editing == null && frequency != "Nunca") {
                     val firstNext = advanceRecurrence(item.date, frequency)
