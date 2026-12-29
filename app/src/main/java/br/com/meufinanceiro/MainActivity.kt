@@ -48,6 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.isSystemInDarkTheme
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -81,26 +86,42 @@ private fun financialColor(value: Double): Color = when {
     else -> Color.Gray
 }
 
-private fun centsInput(raw: String): String {
-    val digits = raw.filter { it.isDigit() }.take(15)
-    val cents = digits.toLongOrNull() ?: 0L
-    val whole = cents / 100L
-    val fraction = (cents % 100L).toString().padStart(2, '0')
-    val grouped = whole.toString().reversed().chunked(3).joinToString(".").reversed()
-    return "$grouped,$fraction"
-}
+private fun centsInput(raw: String): String = raw.filter { it.isDigit() }.take(15)
 
-private fun isMoneyInputValid(raw: String): Boolean =
-    raw.isBlank() || raw.matches(Regex("^\\d{1,3}(?:\\.\\d{3})*,\\d{2}$")) || raw.matches(Regex("^\\d+,\\d{2}$"))
+private fun isMoneyInputValid(raw: String): Boolean = raw.isEmpty() || (raw.all { it.isDigit() } && raw.length <= 15)
 
 private fun parseMoney(raw: String): Double? {
-    val value = raw.trim().replace("R$", "").replace(" ", "").replace(".", "").replace(",", ".")
-    if (value.isEmpty() || !value.matches(Regex("^\\d+(?:\\.\\d{1,2})?$"))) return null
-    return value.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val digits = raw.filter { it.isDigit() }
+    if (digits.isEmpty()) return null
+    return digits.toLongOrNull()?.toDouble()?.div(100.0)?.takeIf { it.isFinite() && it > 0.0 }
 }
 
 private fun moneyInput(value: Double): String =
-    String.format(Locale.US, "%.2f", value).replace(".", ",")
+    String.format(Locale.US, "%.2f", value).filter { it.isDigit() }
+
+private class MoneyVisualTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val digits = text.text.filter { it.isDigit() }
+        val cents = digits.takeLast(2).padStart(2, '0')
+        val wholeRaw = digits.dropLast(2).ifEmpty { "0" }
+        val whole = wholeRaw.reversed().chunked(3).joinToString(".").reversed()
+        val formatted = "$whole,$cents"
+        val digitPositions = formatted.indices.filter { formatted[it].isDigit() }
+        val leadingZeros = (digitPositions.size - digits.length).coerceAtLeast(0)
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                if (offset <= 0 || digits.isEmpty()) return 0
+                val index = (leadingZeros + offset - 1).coerceIn(0, digitPositions.lastIndex)
+                return digitPositions[index] + 1
+            }
+            override fun transformedToOriginal(offset: Int): Int {
+                val count = formatted.take(offset.coerceIn(0, formatted.length)).count { it.isDigit() } - leadingZeros
+                return count.coerceIn(0, digits.length)
+            }
+        }
+        return TransformedText(AnnotatedString(formatted), mapping)
+    }
+}
 
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long, val goalId: String? = null)
@@ -247,10 +268,11 @@ fun FinanceApp() {
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
     val accentColor = when (accentName) { "Preto" -> Color(0xFF30343B); "Azul" -> Color(0xFF1976D2); else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF30343B)) }
     val appBackground = when (backgroundName) {
-        "Preto" -> if (useDark) Color(0xFF000000) else Color(0xFFF2F2F2)
-        "Azul" -> if (useDark) Color(0xFF102A50) else Color(0xFFEAF2FC)
-        else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(if (useDark) Bg else Color(0xFFF5F5F7))
+        "Preto" -> Color(0xFF000000)
+        "Transparente" -> Color.Transparent
+        else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color(0xFF000000))
     }
+    val darkUi = if (backgroundName == "Transparente") useDark else appBackground.luminance() < 0.5f
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var tab by remember { mutableIntStateOf(0) }
     var showTransaction by remember { mutableStateOf(false) }
@@ -330,7 +352,7 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = if (useDark) darkColorScheme(primary = accentColor, onPrimary = Color.White, secondary = accentColor, onSecondary = Color.White, background = appBackground, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White) else lightColorScheme(primary = accentColor, onPrimary = Color.White, secondary = accentColor, onSecondary = Color.White, background = appBackground, surface = Color.White, onBackground = Color(0xFF171717), onSurface = Color(0xFF171717))) {
+    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = Color.White, secondary = accentColor, onSecondary = Color.White, background = appBackground, surface = Color(0xFF1B1D22), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = Color.White, secondary = accentColor, onSecondary = Color.White, background = appBackground, surface = Color(0xFFFFFFFF), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
         Scaffold(
             containerColor = if (backgroundImageUri == null) MaterialTheme.colorScheme.background else Color.Transparent,
             floatingActionButton = {
@@ -802,7 +824,7 @@ fun GoalsScreen(
             title = { Text(if (withdrawal) "Retirar" else "Adicionar") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(movementTitle, { movementTitle = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
-                OutlinedTextField(amount.ifBlank { "0,0" }, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,0") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
@@ -824,7 +846,7 @@ fun GoalsScreen(
         AlertDialog(onDismissRequest = { showRecurringDialog = false }, title = { Text("Lançamento recorrente da meta") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(recurringTitle, { recurringTitle = it }, label = { Text("Descrição") }, singleLine = true)
-                OutlinedTextField(recurringAmount, { recurringAmount = centsInput(it) }, label = { Text("Valor (R$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(recurringAmount, { recurringAmount = centsInput(it) }, label = { Text("Valor (R$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = !recurringWithdrawal, onClick = { recurringWithdrawal = false }, label = { Text("Adicionar") })
                     FilterChip(selected = recurringWithdrawal, onClick = { recurringWithdrawal = true }, label = { Text("Retirar") })
@@ -1052,11 +1074,10 @@ fun SettingsScreen(
                     FilterChip(selected = accentName.startsWith("#"), onClick = { paletteTarget = "accent" }, label = { Text("Outras") })
                 }
                 Text("Cor de fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Preto" to Color.Black, "Azul" to Color(0xFF102A50)).forEach { (name,color) ->
-                        FilterChip(selected = backgroundName == name, onClick = { onBackgroundChange(name) }, label = { Text(name) }, leadingIcon = { Box(Modifier.size(17.dp).background(color, CircleShape)) })
-                    }
-                    FilterChip(selected = backgroundName.startsWith("#"), onClick = { paletteTarget = "background" }, label = { Text("Outras") })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { paletteTarget = "background" }, modifier = Modifier.weight(1f)) { Text("Cor") }
+                    OutlinedButton(onClick = { onBackgroundChange("Transparente") }, modifier = Modifier.weight(1f)) { Text("Transparência") }
+                    OutlinedButton(onClick = { onBackgroundChange("Preto") }, modifier = Modifier.weight(1f)) { Text("Preto") }
                 }
                 OutlinedButton(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (backgroundImageUri == null) "Escolher foto da galeria" else "Trocar foto do fundo")
@@ -1173,7 +1194,7 @@ fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, 
                     FilterChip(selected = emoji == option, onClick = { emoji = option }, label = { Text(option) })
                 }
             }
-            OutlinedTextField(target.ifBlank { "0,0" },{target=centsInput(it)},label={Text("Valor da meta (R$)")},placeholder={Text("0,0")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+            OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),visualTransformation=MoneyVisualTransformation())
             if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
             Text("Prazo da meta", fontWeight = FontWeight.SemiBold)
             OutlinedButton(onClick = {
