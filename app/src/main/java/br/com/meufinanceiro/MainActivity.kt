@@ -501,7 +501,13 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     var selectingTransactions by remember { mutableStateOf(false) }
     var selectedTransactionIds by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
-    val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
+    var searchText by remember { mutableStateOf("") }
+    val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }.filter { item ->
+        val q = searchText.trim().lowercase()
+        q.isBlank() || item.title.lowercase().contains(q) || item.category.lowercase().contains(q) ||
+            money.format(item.amount).lowercase().contains(q) || item.amount.toString().contains(q) ||
+            SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(item.date)).contains(q)
+    }
     BackHandler(enabled = selectingTransactions) { selectingTransactions = false; selectedTransactionIds = emptySet() }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Column(Modifier.fillMaxWidth()) {
@@ -527,6 +533,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                 }
             }
         }
+        OutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Procurar lançamento") }, placeholder = { Text("Nome, categoria, valor ou data") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
             listOf("Todos", "Entradas", "Despesas").forEach { option ->
                 FilterChip(filter == option, { filter = option; selectedTransactionIds = emptySet() }, label = { Text(option) })
@@ -617,6 +624,7 @@ fun GoalsScreen(
     var deadlineText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Goal?>(null) }
     var selectingGoals by remember { mutableStateOf(false) }
+    var goalOrder by remember { mutableStateOf("Personalizada") }
     var selectedGoalIds by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkGoalDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -638,10 +646,23 @@ fun GoalsScreen(
             }
             if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = { confirmBulkGoalDelete = true }) { Text("Excluir (${selectedGoalIds.size})", color = Red) } }
             else Button(onClick = onAddGoal, modifier = Modifier.fillMaxWidth()) { Text("＋ Adicionar meta") }
-            Spacer(Modifier.height(12.dp))
+            Text("Organizar metas", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Personalizada", "Nome", "Maior valor", "Progresso", "Prazo").forEach { option ->
+                    FilterChip(selected = goalOrder == option, onClick = { goalOrder = option }, label = { Text(option) })
+                }
+            }
+            val orderedGoals = when (goalOrder) {
+                "Nome" -> goals.sortedBy { it.title.lowercase() }
+                "Maior valor" -> goals.sortedByDescending { it.target }
+                "Progresso" -> goals.sortedByDescending { it.saved / it.target }
+                "Prazo" -> goals.sortedBy { if (it.deadline == 0L) Long.MAX_VALUE else it.deadline }
+                else -> goals
+            }
+            Spacer(Modifier.height(8.dp))
             if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(goals, key = { it.id }) { goal ->
+                items(orderedGoals, key = { it.id }) { goal ->
                     Card(Modifier.fillMaxWidth().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
@@ -848,7 +869,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Text(when(period) { "Horas" -> "Resultado por hora"; "Dias" -> "Resultado por dia até o fim do mês"; "Semanas" -> "Resultado nas quatro semanas do mês"; else -> "Todos os meses do ano" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+                Canvas(Modifier.width((chart.size * 34).coerceAtLeast(320).dp).height(170.dp)) {
                     if (chart.isNotEmpty()) {
                         val ys=chart.map { it.second.toFloat() }; val low=minOf(0f,ys.minOrNull()?:0f); val high=maxOf(0f,ys.maxOrNull()?:0f); val range=(high-low).coerceAtLeast(1f)
                         val pad=12.dp.toPx(); val plotHeight=size.height-pad*2
@@ -861,8 +882,9 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.width((chart.size * 34).coerceAtLeast(320).dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     chart.forEach { point -> Text(point.first,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1) }
+                }
                 }
                 if(firstTransaction==null) Text("Adicione um lançamento para iniciar o gráfico.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
