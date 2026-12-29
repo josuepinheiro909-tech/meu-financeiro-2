@@ -45,6 +45,7 @@ private val Context.financeDataStore by preferencesDataStore(name = "meu_finance
 private val TRANSACTIONS_KEY = stringPreferencesKey("transactions")
 private val GOALS_KEY = stringPreferencesKey("goals")
 private val GOAL_DEPOSITS_KEY = stringPreferencesKey("goal_deposits")
+private val ACCENT_KEY = stringPreferencesKey("accent_color")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
 private val Accent = Color(0xFF8B80F9)
@@ -116,6 +117,8 @@ fun FinanceApp() {
     val transactions = remember(prefs[TRANSACTIONS_KEY]) { decodeTransactions(prefs[TRANSACTIONS_KEY]) }
     val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
     val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
+    val accentName = prefs[ACCENT_KEY] ?: "Roxo"
+    val accentColor = when (accentName) { "Azul" -> Color(0xFF64B5F6); "Verde" -> Color(0xFF65D6A1); "Laranja" -> Color(0xFFFFB74D); else -> Accent }
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var tab by remember { mutableIntStateOf(0) }
     var showTransaction by remember { mutableStateOf(false) }
@@ -158,7 +161,7 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White)) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = accentColor, secondary = accentColor, background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White)) {
         Scaffold(
             containerColor = Bg,
             floatingActionButton = {
@@ -186,7 +189,7 @@ fun FinanceApp() {
                     saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = (it.saved + amount).coerceAtMost(it.target)) else it })
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) })
                 3 -> ReportsScreen(transactions, money, Modifier.padding(padding))
-                else -> SettingsScreen(Modifier.padding(padding), onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
+                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
             }
         }
 
@@ -366,14 +369,14 @@ fun SummaryCard(title: String, value: String, color: Color) {
 }
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, onExport: () -> Unit, onImport: () -> Unit) {
+fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentChange: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
         Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Backup e restauração", fontWeight = FontWeight.Bold)
-                Text("Salve seus lançamentos e metas em um arquivo JSON ou restaure uma cópia anterior.", color = Color.Gray, fontSize = 13.sp)
+                Text("Salve seus lançamentos, metas e histórico em um arquivo JSON. Guarde uma cópia fora do aparelho.", color = Color.Gray, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onExport) { Text("Salvar backup") }
                     OutlinedButton(onClick = onImport) { Text("Restaurar") }
@@ -381,9 +384,21 @@ fun SettingsScreen(modifier: Modifier = Modifier, onExport: () -> Unit, onImport
             }
         }
         Spacer(Modifier.height(12.dp))
-        SettingsRow("Segurança", "PIN e biometria ainda serão implementados.")
-        SettingsRow("Aparência", "Tema escuro ativo.")
-        SettingsRow("Armazenamento", "Os dados ficam salvos neste aparelho. Guarde cópias de backup em local seguro.")
+        Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Aparência", fontWeight = FontWeight.Bold)
+                Text("Escolha a cor principal do aplicativo.", color = Color.Gray, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Roxo", "Azul", "Verde", "Laranja").forEach { option ->
+                        FilterChip(selected = accentName == option, onClick = { onAccentChange(option) }, label = { Text(option) })
+                    }
+                }
+                Text("Tema escuro", color = Color.LightGray, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsRow("Segurança", "O bloqueio por PIN e biometria ainda não está disponível. Não considere o app protegido por senha.")
+        SettingsRow("Armazenamento", "Os dados ficam salvos neste aparelho. O backup na nuvem ainda não está disponível.")
     }
 }
 
