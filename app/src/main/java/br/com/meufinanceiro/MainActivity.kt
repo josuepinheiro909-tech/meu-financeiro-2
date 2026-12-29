@@ -162,9 +162,13 @@ private fun encodeTransactions(items: List<Transaction>): String = JSONArray().a
 private fun decodeTransactions(raw: String?): List<Transaction> = try {
     if (raw.isNullOrBlank()) emptyList() else {
         val a = JSONArray(raw)
+        val usedIds = mutableSetOf<String>()
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
-            Transaction(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
-                o.optString("category", "Geral"), o.optDouble("amount"), o.optBoolean("income"), o.optLong("date", System.currentTimeMillis()))
+            val storedId = o.optString("id").trim()
+            val id = if (storedId.isNotBlank() && usedIds.add(storedId)) storedId else UUID.randomUUID().toString().also { usedIds.add(it) }
+            val amount = o.optDouble("amount", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+            Transaction(id, o.optString("title"), o.optString("category", "Geral").ifBlank { "Geral" },
+                amount, o.optBoolean("income"), o.optLong("date", System.currentTimeMillis()))
         } }.sortedByDescending { it.date }
     }
 } catch (_: Exception) { emptyList() }
