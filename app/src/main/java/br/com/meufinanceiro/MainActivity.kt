@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.documentfile.provider.DocumentFile
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -1075,7 +1076,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                     Canvas(
                         Modifier.width(graphWidth).height(190.dp).pointerInput(period, ranges.size) {
-                            androidx.compose.foundation.gestures.detectTapGestures { tap ->
+                            detectTapGestures { tap ->
                                 val slot = size.width.toFloat() / ranges.size.coerceAtLeast(1)
                                 selectedIndex = (tap.x / slot).toInt().coerceIn(0, ranges.lastIndex)
                             }
