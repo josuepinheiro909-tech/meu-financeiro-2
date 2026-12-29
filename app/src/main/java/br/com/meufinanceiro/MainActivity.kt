@@ -206,6 +206,7 @@ fun FinanceApp() {
                 val currentTransactions = decodeTransactions(preferences[TRANSACTIONS_KEY])
                 val currentRules = decodeRecurrences(preferences[RECURRENCES_KEY])
                 val generated = mutableListOf<Transaction>()
+                val currentGoalsForRecurrence = decodeGoals(preferences[GOALS_KEY])
                 val generatedGoalDeposits = mutableListOf<GoalDeposit>()
                 val goalChanges = mutableMapOf<String, Double>()
                 val updatedRules = currentRules.map { rule ->
@@ -214,6 +215,8 @@ fun FinanceApp() {
                     while (next <= now && count < 500) {
                         if (rule.goalId == null) generated.add(Transaction(UUID.randomUUID().toString(), rule.title.ifBlank { rule.category }, rule.category, rule.amount, rule.income, next))
                         else {
+                            val goalTitle = currentGoalsForRecurrence.firstOrNull { it.id == rule.goalId }?.title ?: "Meta"
+                            generated.add(Transaction(UUID.randomUUID().toString(), rule.title.ifBlank { "Lançamento recorrente" }, "Meta: " + goalTitle, rule.amount, rule.income, next))
                             generatedGoalDeposits.add(GoalDeposit(UUID.randomUUID().toString(), rule.goalId, rule.amount, next, !rule.income, rule.title.ifBlank { "Lançamento recorrente" }))
                             goalChanges[rule.goalId] = (goalChanges[rule.goalId] ?: 0.0) + if (rule.income) rule.amount else -rule.amount
                         }
@@ -356,8 +359,10 @@ fun FinanceApp() {
                 1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteMany = { selected -> saveTransactions(transactions.filterNot { t -> selected.any { it.id == t.id } }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
                 2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
                     if (amount > 0.0) {
-                        saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal, title))
+                        val now = System.currentTimeMillis()
+                        saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
                         saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
+                        saveTransactions(listOf(Transaction(UUID.randomUUID().toString(), title, "Meta: " + goal.title, amount, !withdrawal, now)) + transactions)
                     }
                 }, onAddRecurring = { goal, title, amount, withdrawal, frequency ->
                     scope.launch { context.financeDataStore.edit { pref ->
@@ -462,6 +467,8 @@ fun FinanceApp() {
 
 @Composable
 fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goal>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onGoalClick: (Goal) -> Unit) {
+    var goalCalculation by remember { mutableStateOf("D") }
+    val now = System.currentTimeMillis()
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("MEU FINANCEIRO", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
@@ -475,6 +482,11 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
         Spacer(Modifier.height(18.dp))
         Text("Minhas metas", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("D" to "Dia", "S" to "Semana", "M" to "Mês").forEach { (key, label) ->
+                FilterChip(selected = goalCalculation == key, onClick = { goalCalculation = key }, label = { Text(label) })
+            }
+        }
         if (goals.isEmpty()) Text("Suas metas aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         goals.forEach { goal ->
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onGoalClick(goal) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -485,6 +497,19 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
                     }
                     LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(top = 7.dp))
                     Text(money.format(goal.saved) + " de " + money.format(goal.target), color = financialColor(goal.saved), fontSize = 12.sp)
+                    val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
+                    val daysLeft = if (goal.deadline > now) ((goal.deadline - now) / 86400000L + 1).coerceAtLeast(1) else 0L
+                    val divisor = when (goalCalculation) {
+                        "D" -> daysLeft
+                        "S" -> if (daysLeft > 0) (daysLeft + 6) / 7 else 0L
+                        else -> if (daysLeft > 0) (daysLeft + 29) / 30 else 0L
+                    }
+                    Text(
+                        if (remaining <= 0.0) "Meta concluída"
+                        else if (divisor > 0) "Necessário por " + when(goalCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" } + ": " + money.format(remaining / divisor)
+                        else "Defina um prazo para calcular",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+                    )
                 }
             }
         }
