@@ -930,25 +930,36 @@ fun GoalsScreen(
                                         if (goal.deadline > 0L) Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                                     }
                                     if (goalOrder == "Personalizada" && !selectingGoals) {
+                                        val groupKey = goal.group.trim().ifBlank { "Sem grupo" }
+                                        val sameGroupIds = goals.filter { it.group.trim().ifBlank { "Sem grupo" } == groupKey }.map { it.id }
+                                        val positionInGroup = sameGroupIds.indexOf(goal.id)
+                                        val canMoveUp = positionInGroup > 0
+                                        val canMoveDown = positionInGroup >= 0 && positionInGroup < sameGroupIds.lastIndex
                                         Column {
                                             FilledTonalIconButton(onClick = {
-                                                val index = goals.indexOfFirst { it.id == goal.id }
-                                                if (index > 0) {
+                                                val neighborId = sameGroupIds.getOrNull(positionInGroup - 1)
+                                                val from = goals.indexOfFirst { it.id == goal.id }
+                                                val to = goals.indexOfFirst { it.id == neighborId }
+                                                if (from >= 0 && to >= 0) {
                                                     val reordered = goals.toMutableList()
-                                                    val moved = reordered.removeAt(index)
-                                                    reordered.add(index - 1, moved)
+                                                    val item = reordered[from]
+                                                    reordered[from] = reordered[to]
+                                                    reordered[to] = item
                                                     onReorderGoals(reordered)
                                                 }
-                                            }, enabled = goals.indexOfFirst { it.id == goal.id } > 0) { Icon(Icons.Default.ExpandMore, contentDescription = "Mover meta para cima", modifier = Modifier.graphicsLayer { rotationZ = 180f }) }
+                                            }, enabled = canMoveUp) { Icon(Icons.Default.ExpandMore, contentDescription = "Mover meta para cima", modifier = Modifier.graphicsLayer { rotationZ = 180f }) }
                                             FilledTonalIconButton(onClick = {
-                                                val index = goals.indexOfFirst { it.id == goal.id }
-                                                if (index >= 0 && index < goals.lastIndex) {
+                                                val neighborId = sameGroupIds.getOrNull(positionInGroup + 1)
+                                                val from = goals.indexOfFirst { it.id == goal.id }
+                                                val to = goals.indexOfFirst { it.id == neighborId }
+                                                if (from >= 0 && to >= 0) {
                                                     val reordered = goals.toMutableList()
-                                                    val moved = reordered.removeAt(index)
-                                                    reordered.add(index + 1, moved)
+                                                    val item = reordered[from]
+                                                    reordered[from] = reordered[to]
+                                                    reordered[to] = item
                                                     onReorderGoals(reordered)
                                                 }
-                                            }, enabled = goals.indexOfFirst { it.id == goal.id } in 0 until goals.lastIndex) { Icon(Icons.Default.ExpandMore, contentDescription = "Mover meta para baixo") }
+                                            }, enabled = canMoveDown) { Icon(Icons.Default.ExpandMore, contentDescription = "Mover meta para baixo") }
                                         }
                                     }
                                 }
