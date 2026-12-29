@@ -1097,7 +1097,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     suggestedCategories.forEach { suggestion -> FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion) }) }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
-                OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("Ex.: 150 ou 150,50") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(amount.ifBlank { "0,0" }, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,0") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Digite apenas o valor. A vírgula é opcional.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = income, onClick = { income = true }, label = { Text("Entrada", color = Green) }, modifier = Modifier.weight(1f))
@@ -1147,7 +1147,7 @@ fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, 
                     FilterChip(selected = emoji == option, onClick = { emoji = option }, label = { Text(option) })
                 }
             }
-            OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+            OutlinedTextField(target.ifBlank { "0,0" },{target=centsInput(it)},label={Text("Valor da meta (R$)")},placeholder={Text("0,0")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
             if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
             Text("Prazo da meta", fontWeight = FontWeight.SemiBold)
             OutlinedButton(onClick = {
