@@ -16,6 +16,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -812,12 +813,11 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
 @Composable
 fun SummaryCard(title: String, value: String, color: Color) {
     Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp)) { Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(value, color = color, fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+        Column(Modifier.padding(16.dp)) { Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(value, color = color, fontSize = 21.sp, fontWeifun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentChange: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, backgroundName: String, onBackgroundChange: (String) -> Unit, backgroundImageUri: String?, onBackgroundImageChange: (String?) -> Unit) {
+    val context = LocalContext.current
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}; onBackgroundImageChange(uri.toString()) }
     }
-}
-
-@Composable
-fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentChange: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, backgroundName: String, onBackgroundChange: (String) -> Unit, backgroundImageUri: String?, onBackgroundImageChange: (String?) -> Unit) {\n    val context = LocalContext.current\n    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->\n        if (uri != null) { try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}; onBackgroundImageChange(uri.toString()) }\n    }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
@@ -847,7 +847,9 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
                         FilterChip(selected = backgroundName == option, onClick = { onBackgroundChange(option) }, label = { Text(option) })
                     }
                 }
-                OutlinedButton(onClick = { galleryPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Text(if (backgroundImageUri == null) "Escolher foto da galeria" else "Trocar foto do fundo") }\n                if (backgroundImageUri != null) TextButton(onClick = { onBackgroundImageChange(null) }) { Text("Remover foto e usar cor") }\n                Text("Tema do aplicativo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                OutlinedButton(onClick = { galleryPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Text(if (backgroundImageUri == null) "Escolher foto da galeria" else "Trocar foto do fundo") }
+                if (backgroundImageUri != null) TextButton(onClick = { onBackgroundImageChange(null) }) { Text("Remover foto e usar cor") }
+                Text("Tema do aplicativo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Sistema", "Claro", "Escuro").forEach { option ->
                         FilterChip(selected = themeMode == option, onClick = { onThemeChange(option) }, label = { Text(option) })
@@ -858,6 +860,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
         Spacer(Modifier.height(12.dp))
         SettingsRow("Segurança", "O bloqueio por PIN e biometria ainda não está disponível. Não considere o app protegido por senha.")
         SettingsRow("Armazenamento", "Os dados ficam salvos neste aparelho. O backup na nuvem ainda não está disponível.")
+    }
+} na nuvem ainda não está disponível.")
     }
 }
 
