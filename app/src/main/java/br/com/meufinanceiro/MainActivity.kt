@@ -364,7 +364,16 @@ fun FinanceApp() {
                         val current = decodeRecurrences(pref[RECURRENCES_KEY])
                         pref[RECURRENCES_KEY] = encodeRecurrences(current + RecurringTransaction(UUID.randomUUID().toString(), title, "Meta", amount, !withdrawal, frequency, System.currentTimeMillis(), goal.id))
                     } }
-                }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) }, onDeleteMany = { selected -> val ids = selected.map { it.id }.toSet(); saveGoals(goals.filterNot { it.id in ids }); saveDeposits(deposits.filterNot { it.goalId in ids }) },
+                }, onDelete = { goal ->
+                    saveGoals(goals.filterNot { it.id == goal.id })
+                    saveDeposits(deposits.filterNot { it.goalId == goal.id })
+                    scope.launch { context.financeDataStore.edit { pref -> pref[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(pref[RECURRENCES_KEY]).filterNot { it.goalId == goal.id }) } }
+                }, onDeleteMany = { selected ->
+                    val ids = selected.map { it.id }.toSet()
+                    saveGoals(goals.filterNot { it.id in ids })
+                    saveDeposits(deposits.filterNot { it.goalId in ids })
+                    scope.launch { context.financeDataStore.edit { pref -> pref[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(pref[RECURRENCES_KEY]).filterNot { it.goalId in ids }) } }
+                },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } })
@@ -768,7 +777,7 @@ fun GoalsScreen(
             title = { Text(if (withdrawal) "Retirar" else "Adicionar") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(movementTitle, { movementTitle = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
-                OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,0") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(amount.ifBlank { "0,0" }, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,0") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
@@ -817,14 +826,7 @@ fun GoalsScreen(
                     val c = java.util.Calendar.getInstance()
                     DatePickerDialog(context, { _, y, m, d -> deadlineText = String.format(Locale("pt","BR"), "%02d/%02d/%04d", d,m+1,y); invalidDeadline = false }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
                 }, modifier = Modifier.fillMaxWidth()) { Text(if (deadlineText.isBlank()) "Escolher data no calendário" else deadlineText) }
-                TextButton(onClick = {
-                    val c = java.util.Calendar.getInstance()
-                    DatePickerDialog(context, { _, y, m, d ->
-                        deadlineText = String.format(Locale("pt","BR"), "%02d/%02d/%04d", d,m+1,y)
-                        invalidDeadline = false
-                    }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
-                }) { Text("Abrir calendário") }
-            } },
+             } },
             confirmButton = { TextButton(onClick = {
                 try {
                     val parser = SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).apply { isLenient = false }
