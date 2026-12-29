@@ -444,7 +444,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
             listOf("Todos", "Entradas", "Despesas").forEach { option ->
-                FilterChip(filter == option, { filter = option }, label = { Text(option) })
+                FilterChip(filter == option, { filter = option; selectedTransactionIds = emptySet() }, label = { Text(option) })
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
