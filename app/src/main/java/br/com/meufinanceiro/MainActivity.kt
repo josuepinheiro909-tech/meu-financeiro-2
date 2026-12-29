@@ -1053,10 +1053,12 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     val requiredPerMonth = goals.sumOf { g -> if (g.target > g.saved) (g.target-g.saved) / (if (g.deadline > now) (((g.deadline-now)/86400000L+1+29)/30).coerceAtLeast(1) else 1) else 0.0 }
 
     val chartScrollState = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(period, ranges.size) {
+        chartScrollState.scrollTo(chartScrollState.maxValue)
+    }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        SummaryCard("Total de entradas", money.format(income), Green)
         Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Minutos", "Horas", "Dias", "Semanas", "Meses").forEach { option ->
                 FilterChip(selected = period == option, onClick = { period = option; selectedIndex = -1 }, label = { Text(option) })
@@ -1132,6 +1134,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             }
         }
         Spacer(Modifier.height(12.dp))
+        SummaryCard("Total de entradas", money.format(income), Green)
         SummaryCard("Total de despesas", money.format(expenses), Red)
         SummaryCard("Saldo", money.format(income-expenses), financialColor(income-expenses))
         SummaryCard("Lançamentos", items.size.toString(), Accent)
