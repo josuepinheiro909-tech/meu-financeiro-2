@@ -125,7 +125,7 @@ private class MoneyVisualTransformation : VisualTransformation {
 
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long, val goalId: String? = null)
-data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L)
+data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L, val group: String = "")
 data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false, val title: String = "")
 
 private fun encodeTransactions(items: List<Transaction>): String = JSONArray().apply {
@@ -176,7 +176,7 @@ private fun advanceRecurrence(time: Long, frequency: String): Long =
 
 private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
     items.forEach { g -> put(JSONObject().apply {
-        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji); put("deadline", g.deadline)
+        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji); put("deadline", g.deadline); put("group", g.group)
     }) }
 }.toString()
 
@@ -222,7 +222,7 @@ private fun decodeGoals(raw: String?): List<Goal> = try {
         val a = JSONArray(raw)
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
             Goal(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
-                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"), o.optLong("deadline", 0L))
+                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"), o.optLong("deadline", 0L), o.optString("group", ""))
         } }
     }
 } catch (_: Exception) { emptyList() }
@@ -490,7 +490,13 @@ fun FinanceApp() {
                 dismissButton = { TextButton(onClick = { showBackupFiles = false }) { Text("Fechar") } })
         }
         if (showTransaction) {
-            TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income, frequency, transactionDate ->
+            TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), goals, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
+                val now = System.currentTimeMillis()
+                saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
+                saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
+                saveTransactions(listOf(Transaction(UUID.randomUUID().toString(), title, "Meta: " + goal.title, amount, !withdrawal, now)) + transactions)
+                showTransaction = false; editing = null
+            }) { title, category, amount, income, frequency, transactionDate ->
                 val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title.ifBlank { category }, category, amount, income, transactionDate)
                 saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
                 if (editing == null && frequency != "Nunca") {
@@ -506,10 +512,10 @@ fun FinanceApp() {
             }
         }
         if (showGoal) {
-            GoalDialog(existing = editingGoal, onDismiss = { showGoal = false; editingGoal = null }) { title, target, emoji, deadline ->
+            GoalDialog(existing = editingGoal, onDismiss = { showGoal = false; editingGoal = null }) { title, target, emoji, deadline, group ->
                 val oldGoal = editingGoal
-                if (oldGoal == null) saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji, deadline))
-                else saveGoals(goals.map { if (it.id == oldGoal.id) it.copy(title = title, target = target, emoji = emoji, deadline = deadline) else it })
+                if (oldGoal == null) saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji, deadline, group))
+                else saveGoals(goals.map { if (it.id == oldGoal.id) it.copy(title = title, target = target, emoji = emoji, deadline = deadline, group = group) else it })
                 showGoal = false
                 editingGoal = null
             }
@@ -1212,8 +1218,12 @@ fun SettingsRow(title: String, subtitle: String) {
 }
 
 @Composable
-fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
+fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, goals: List<Goal>, onDismiss: () -> Unit, onMoveGoal: (Goal, Double, Boolean, String) -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
+    var goalMode by remember(existing?.id) { mutableStateOf(false) }
+    var selectedGoalId by remember(existing?.id) { mutableStateOf(goals.firstOrNull()?.id) }
+    var goalMenuExpanded by remember { mutableStateOf(false) }
+    var goalWithdrawal by remember(existing?.id) { mutableStateOf(false) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.let { moneyInput(it) } ?: "") }
     var income by remember(existing?.id) { mutableStateOf(existing?.income ?: false) }
@@ -1224,18 +1234,35 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (existing == null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = !goalMode, onClick = { goalMode = false }, label = { Text("Lançamento") })
+                        FilterChip(selected = goalMode, onClick = { goalMode = true }, label = { Text("Metas") })
+                    }
+                }
+                if (goalMode && existing == null) {
+                    val chosenGoal = goals.firstOrNull { it.id == selectedGoalId }
+                    Box {
+                        OutlinedButton(onClick = { goalMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = goals.isNotEmpty()) { Text(chosenGoal?.let { it.emoji + "  " + it.title } ?: "Escolher meta") }
+                        DropdownMenu(expanded = goalMenuExpanded, onDismissRequest = { goalMenuExpanded = false }) {
+                            goals.forEach { goal -> DropdownMenuItem(text = { Text(goal.emoji + "  " + goal.title) }, onClick = { selectedGoalId = goal.id; goalMenuExpanded = false }) }
+                        }
+                    }
+                    if (goals.isEmpty()) Text("Crie uma meta antes de fazer um lançamento nela.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                } else {
                 OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, placeholder = { Text("Ex.: Alimentação") }, singleLine = true)
                 if (suggestedCategories.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     suggestedCategories.forEach { suggestion -> FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion) }) }
+                }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
                 if (!isMoneyInputValid(amount)) Text("Digite somente números.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = income, onClick = { income = true }, label = { Text("Entrada", color = Green) }, modifier = Modifier.weight(1f))
-                    FilterChip(selected = !income, onClick = { income = false }, label = { Text("Saída", color = Red) }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = if (goalMode) !goalWithdrawal else income, onClick = { if (goalMode) goalWithdrawal = false else income = true }, label = { Text(if (goalMode) "Adicionar" else "Entrada", color = Green) }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = if (goalMode) goalWithdrawal else !income, onClick = { if (goalMode) goalWithdrawal = true else income = false }, label = { Text(if (goalMode) "Retirar" else "Saída", color = Red) }, modifier = Modifier.weight(1f))
                 }
-                if (existing == null) {
+                if (existing == null && !goalMode) {
                     Text("Repetir lançamento", fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Nunca", "Hora", "Dia", "Semana", "Mês").forEach { option -> FilterChip(selected = frequency == option, onClick = { frequency = option }, label = { Text(option) }) }
@@ -1257,21 +1284,30 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { val value = parseMoney(amount); if (category.isNotBlank() && value != null) onSave(title.trim(), category.trim(), value, income, frequency, transactionDate) }) { Text("Salvar") } },
+        confirmButton = { TextButton(enabled = parseMoney(amount) != null && (!goalMode || (existing == null && goals.any { it.id == selectedGoalId })), onClick = {
+            val value = parseMoney(amount)
+            if (value != null) {
+                if (goalMode && existing == null) goals.firstOrNull { it.id == selectedGoalId }?.let { goal -> onMoveGoal(goal, value, goalWithdrawal, title.trim().ifBlank { if (goalWithdrawal) "Retirada" else "Adição" }) }
+                else if (category.isNotBlank()) onSave(title.trim(), category.trim(), value, income, frequency, transactionDate)
+            }
+        }) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
 
 
 @Composable
-fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, String, Long) -> Unit) {
+fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, String, Long, String) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
     var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
     var deadline by remember(existing?.id) { mutableLongStateOf(existing?.deadline ?: 0L) }
+    var group by remember(existing?.id) { mutableStateOf(existing?.group ?: "") }
     val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(title,{title=it},label={Text("Nome da meta")},singleLine=true)
+            OutlinedTextField(group, { group = it }, label = { Text("Grupo (opcional)") }, placeholder = { Text("Ex.: Projetos, Casa, Viagens") }, singleLine = true)
+            Text("Metas com o mesmo grupo ficam organizadas juntas.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Text("Escolha um símbolo ou digite um do seu teclado", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Símbolo personalizado") }, singleLine = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1288,7 +1324,7 @@ fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, 
             }, modifier = Modifier.fillMaxWidth()) { Text(if (deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(deadline)) else "Definir prazo") }
             if (deadline > 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
         } },
-        confirmButton={ TextButton(onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
+        confirmButton={ TextButton(onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,group.trim()) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
         dismissButton={ TextButton(onClick=onDismiss) { Text("Cancelar") } })
 }
 
