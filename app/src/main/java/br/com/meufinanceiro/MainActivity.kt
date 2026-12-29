@@ -325,9 +325,12 @@ fun FinanceApp() {
             }
         }
         if (showGoal) {
-            GoalDialog(onDismiss = { showGoal = false }) { title, target, emoji, deadline ->
-                saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji, deadline))
+            GoalDialog(existing = editingGoal, onDismiss = { showGoal = false; editingGoal = null }) { title, target, emoji, deadline ->
+                val oldGoal = editingGoal
+                if (oldGoal == null) saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji, deadline))
+                else saveGoals(goals.map { if (it.id == oldGoal.id) it.copy(title = title, target = target, emoji = emoji, deadline = deadline) else it })
                 showGoal = false
+                editingGoal = null
             }
         }
     }
