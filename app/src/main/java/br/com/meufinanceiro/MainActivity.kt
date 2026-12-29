@@ -426,9 +426,12 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
     val income = items.filter { it.income }.sumOf { it.amount }
     val expenses = items.filter { !it.income }.sumOf { it.amount }
     val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
+    val now = System.currentTimeMillis()
+    val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+    val weekStart = java.util.Calendar.getInstance().apply { timeInMillis = dayStart; firstDayOfWeek = java.util.Calendar.MONDAY; set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY) }.timeInMillis
+    val monthStart = java.util.Calendar.getInstance().apply { timeInMillis = dayStart; set(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+    fun goalMovement(goalId: String?, start: Long): Double = deposits.filter { (goalId == null || it.goalId == goalId) && it.date >= start && it.date <= now }.sumOf { if (it.isWithdrawal) -it.amount else it.amount }
     var period by remember { mutableStateOf("Diário") }
-    val calendar = java.util.Calendar.getInstance()
-    val now = calendar.timeInMillis
     val buckets = when (period) {
         "Semanal" -> (5 downTo 0).map { offset ->
             val c = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek); add(java.util.Calendar.WEEK_OF_YEAR, -offset) }
@@ -477,9 +480,8 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
                         val points = values.mapIndexed { index, value ->
                             Offset(if (values.size == 1) size.width / 2f else index * size.width / (values.size - 1), mid - (value.toFloat() / maxAbs) * (size.height * 0.42f))
                         }
-                        points.zipWithNext().forEach { (a, b) ->
-                            val originalIndex = points.indexOf(a)
-                            drawLine(if (values[originalIndex + 1] >= values[originalIndex]) Green else Red, a, b, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                        for (index in 0 until points.size - 1) {
+                            drawLine(if (values[index + 1] >= values[index]) Green else Red, points[index], points[index + 1], strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                         }
                         points.forEachIndexed { index, point ->
                             drawCircle(if (values[index] >= 0) Green else Red, radius = 4.dp.toPx(), center = point)
@@ -501,7 +503,31 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
         Text("Metas financeiras", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         SummaryCard("Metas criadas", goals.size.toString(), Accent)
         SummaryCard("Total guardado nas metas", money.format(goals.sumOf { it.saved }), financialColor(goals.sumOf { it.saved }))
-        SummaryCard("Depósitos registrados", deposits.size.toString(), Accent)
+        SummaryCard("Depósitos e retiradas registrados", deposits.size.toString(), Accent)
+        Text("Evolução das metas", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Valores movimentados em cada período. Retiradas aparecem como valores negativos.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        SummaryCard("Todas as metas • Hoje", money.format(goalMovement(null, dayStart)), financialColor(goalMovement(null, dayStart)))
+        SummaryCard("Todas as metas • Esta semana", money.format(goalMovement(null, weekStart)), financialColor(goalMovement(null, weekStart)))
+        SummaryCard("Todas as metas • Este mês", money.format(goalMovement(null, monthStart)), financialColor(goalMovement(null, monthStart)))
+        goals.forEach { goal ->
+            Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("${goal.emoji} ${goal.title}", fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Hoje", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        Text(money.format(goalMovement(goal.id, dayStart)), color = financialColor(goalMovement(goal.id, dayStart)), fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Esta semana", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        Text(money.format(goalMovement(goal.id, weekStart)), color = financialColor(goalMovement(goal.id, weekStart)), fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Este mês", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        Text(money.format(goalMovement(goal.id, monthStart)), color = financialColor(goalMovement(goal.id, monthStart)), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Text("Despesas por categoria", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(8.dp))
