@@ -486,7 +486,6 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                                     } else Text("Prazo encerrado. Recalcule o objetivo.", color = Red, fontSize = 11.sp)
                                 } else Text("Sem data limite", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             }
-                            Text("", fontSize = 1.sp)
                         }
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
