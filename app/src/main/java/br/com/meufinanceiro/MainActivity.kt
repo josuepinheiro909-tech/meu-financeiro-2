@@ -221,6 +221,9 @@ fun FinanceApp() {
     val themeMode = prefs[THEME_KEY] ?: "Sistema"
     val backgroundName = prefs[BACKGROUND_KEY] ?: "Padrão"
     val backgroundImageUri = prefs[BACKGROUND_IMAGE_KEY]
+    val backupTreeUri = prefs[BACKUP_TREE_KEY]
+    var backupFiles by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var showBackupFiles by remember { mutableStateOf(false) }
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
     val accentColor = when (accentName) { "Preto" -> Color.Black; "Azul" -> Color(0xFF1976D2); else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Accent) }
     val appBackground = when (backgroundName) {
