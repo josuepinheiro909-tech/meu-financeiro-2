@@ -384,11 +384,15 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     var confirmDelete by remember { mutableStateOf<Transaction?>(null) }
     var confirmDeleteRule by remember { mutableStateOf<RecurringTransaction?>(null) }
     var showDeletePicker by remember { mutableStateOf(false) }
+    var showEditPicker by remember { mutableStateOf(false) }
     val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = { showDeletePicker = true }) { Text("Excluir", color = Red) }
+            Row {
+                TextButton(onClick = { showEditPicker = true }) { Text("Editar") }
+                TextButton(onClick = { showDeletePicker = true }) { Text("Excluir", color = Red) }
+            }
         }
         if (recurrences.isNotEmpty()) {
             Text("Repetições ativas", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
@@ -415,12 +419,25 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         TransactionCard(item, money) { onEdit(item) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { onEdit(item) }) { Text("Editar") }
                         }
                     }
                 }
             }
         }
+    }
+    if (showEditPicker) {
+        AlertDialog(onDismissRequest = { showEditPicker = false }, title = { Text("Escolher lançamento para editar") },
+            text = {
+                if (items.isEmpty()) Text("Não há lançamentos para editar.")
+                else LazyColumn {
+                    items(items, key = { "edit_" + it.id }) { item ->
+                        TextButton(onClick = { onEdit(item); showEditPicker = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text((if (item.income) "Entrada • " else "Despesa • ") + item.title + " • " + money.format(item.amount))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showEditPicker = false }) { Text("Fechar") } })
     }
     if (showDeletePicker) {
         AlertDialog(onDismissRequest = { showDeletePicker = false }, title = { Text("Escolher o que excluir") },
