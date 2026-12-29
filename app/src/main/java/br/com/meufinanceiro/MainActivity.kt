@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1055,6 +1056,9 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     var period by remember { mutableStateOf("Horas") }
     var chartExpanded by remember { mutableStateOf(true) }
     var selectedIndex by remember { mutableIntStateOf(-1) }
+    var summaryExpanded by remember { mutableStateOf(true) }
+    var goalsReportExpanded by remember { mutableStateOf(true) }
+    var categoriesExpanded by remember { mutableStateOf(true) }
 
     val ranges = remember(period, now) {
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
@@ -1122,7 +1126,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             ReportBucket(label, start, end, periodItems.filter { it.income }.sumOf { it.amount }, periodItems.filter { !it.income }.sumOf { it.amount })
         }
     }
-    val activeIndex = selectedIndex.takeIf { it >= 0 } ?: ranges.lastIndex
+    val activeIndex = selectedIndex.takeIf { it >= 0 } ?: ranges.indexOfFirst { now >= it.start && now < it.end }.takeIf { it >= 0 } ?: ranges.lastIndex
     val selected = ranges.getOrNull(activeIndex)
     val selectionColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     val requiredPerDay = goals.sumOf { g -> if (g.deadline > now && g.target > g.saved) (g.target-g.saved) / (((g.deadline-now)/86400000L+1).coerceAtLeast(1)) else 0.0 }
@@ -1130,8 +1134,11 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     val requiredPerMonth = goals.sumOf { g -> if (g.target > g.saved) (g.target-g.saved) / (if (g.deadline > now) (((g.deadline-now)/86400000L+1+29)/30).coerceAtLeast(1) else 1) else 0.0 }
 
     val chartScrollState = androidx.compose.foundation.rememberScrollState()
-    LaunchedEffect(period, ranges.size) {
-        chartScrollState.scrollTo(chartScrollState.maxValue)
+    val density = LocalDensity.current
+    LaunchedEffect(period, ranges.size, chartExpanded, activeIndex) {
+        androidx.compose.runtime.withFrameNanos { }
+        val target = with(density) { (activeIndex * 48).dp.roundToPx() }
+        chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
     }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -1216,23 +1223,58 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             }
         }
         Spacer(Modifier.height(12.dp))
-        SummaryCard("Entrada", money.format(income), Green)
-        SummaryCard("Despesa", money.format(expenses), Red)
-        SummaryCard("Lançamentos", items.size.toString(), Accent)
-        SummaryCard("Saldo", money.format(income-expenses), financialColor(income-expenses))
-        Spacer(Modifier.height(8.dp))
-        Text("Metas", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        SummaryCard("Metas criadas", goals.size.toString(), Accent)
-        SummaryCard("Guardar por dia", money.format(requiredPerDay), Accent)
-        SummaryCard("Guardar por semana", money.format(requiredPerWeek), Accent)
-        SummaryCard("Guardar por mês", money.format(requiredPerMonth), Accent)
-        SummaryCard("Total das metas", money.format(totalTarget), Accent)
-        SummaryCard("Total acumulado das metas", money.format(totalSaved), financialColor(totalSaved))
-        Spacer(Modifier.height(8.dp))
-        Text("Despesas por categoria", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        byCategory.forEach { (category, total) -> SummaryCard(category, money.format(total), Red) }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().clickable { summaryExpanded = !summaryExpanded }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Resumo financeiro", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ExpandMore, contentDescription = if (summaryExpanded) "Recolher resumo" else "Expandir resumo", modifier = Modifier.graphicsLayer { rotationZ = if (summaryExpanded) 180f else 0f })
+                }
+                androidx.compose.animation.AnimatedVisibility(visible = summaryExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SummaryCard("Saldo", money.format(income-expenses), financialColor(income-expenses))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) { SummaryCard("Entrada", money.format(income), Green) }
+                            Box(Modifier.weight(1f)) { SummaryCard("Despesa", money.format(expenses), Red) }
+                        }
+                        SummaryCard("Lançamentos", items.size.toString(), Accent)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().clickable { goalsReportExpanded = !goalsReportExpanded }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Metas", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ExpandMore, contentDescription = "Recolher ou expandir metas", modifier = Modifier.graphicsLayer { rotationZ = if (goalsReportExpanded) 180f else 0f })
+                }
+                androidx.compose.animation.AnimatedVisibility(visible = goalsReportExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SummaryCard("Metas criadas", goals.size.toString(), Accent)
+                        SummaryCard("Guardar por dia", money.format(requiredPerDay), Accent)
+                        SummaryCard("Guardar por semana", money.format(requiredPerWeek), Accent)
+                        SummaryCard("Guardar por mês", money.format(requiredPerMonth), Accent)
+                        SummaryCard("Total das metas", money.format(totalTarget), Accent)
+                        SummaryCard("Total acumulado das metas", money.format(totalSaved), financialColor(totalSaved))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().clickable { categoriesExpanded = !categoriesExpanded }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Despesas por categoria", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ExpandMore, contentDescription = "Recolher ou expandir categorias", modifier = Modifier.graphicsLayer { rotationZ = if (categoriesExpanded) 180f else 0f })
+                }
+                androidx.compose.animation.AnimatedVisibility(visible = categoriesExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        byCategory.forEach { (category, total) -> SummaryCard(category, money.format(total), Red) }
+                    }
+                }
+            }
+        }
     }
 }
 
