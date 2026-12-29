@@ -1424,7 +1424,10 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.let { moneyInput(it) } ?: "") }
     var income by remember(existing?.id) { mutableStateOf(existing?.income ?: true) }
+    var frequency by remember(existing?.id) { mutableStateOf("Nunca") }
     var transactionDate by remember(existing?.id) { mutableLongStateOf(existing?.date ?: System.currentTimeMillis()) }
+    val context = LocalContext.current
+    val dateLabel = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(transactionDate))
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1477,14 +1480,33 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     FilterChip(selected = if (goalMode) !goalWithdrawal else income, onClick = { if (goalMode) goalWithdrawal = false else income = true }, label = { Text(if (goalMode) "Adicionar" else "Entrada", color = Green) }, modifier = Modifier.weight(1f))
                     FilterChip(selected = if (goalMode) goalWithdrawal else !income, onClick = { if (goalMode) goalWithdrawal = true else income = false }, label = { Text(if (goalMode) "Retirar" else "Saída", color = Red) }, modifier = Modifier.weight(1f))
                 }
-                if (existing == null && !goalMode) Text("Lançamento único.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                if (existing == null && !goalMode) {
+                    Text("Repetir lançamento", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Nunca", "Hora", "Dia", "Semana", "Mês").forEach { option -> FilterChip(selected = frequency == option, onClick = { frequency = option }, label = { Text(option) }) }
+                    }
+                    if (frequency != "Nunca") {
+                        Text("Primeiro lançamento: $dateLabel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        OutlinedButton(onClick = {
+                            val c = java.util.Calendar.getInstance().apply { timeInMillis = transactionDate }
+                            DatePickerDialog(context, { _, y, m, d ->
+                                c.set(y,m,d)
+                                TimePickerDialog(context, { _, h, min ->
+                                    c.set(java.util.Calendar.HOUR_OF_DAY,h); c.set(java.util.Calendar.MINUTE,min); c.set(java.util.Calendar.SECOND,0)
+                                    transactionDate = c.timeInMillis
+                                }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), true).show()
+                            }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Definir data e horário da repetição") }
+                    }
+                    Text("Nunca mantém o lançamento sem repetição.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
             }
         },
         confirmButton = { TextButton(enabled = parseMoney(amount) != null && (!goalMode || (existing == null && goals.any { it.id == selectedGoalId })), onClick = {
             val value = parseMoney(amount)
             if (value != null) {
                 if (goalMode && existing == null) goals.firstOrNull { it.id == selectedGoalId }?.let { goal -> onMoveGoal(goal, value, goalWithdrawal, title.trim().ifBlank { if (goalWithdrawal) "Retirada" else "Adição" }) }
-                else if (category.isNotBlank()) onSave(title.trim(), category.trim(), value, income, "Nunca", transactionDate)
+                else if (category.isNotBlank()) onSave(title.trim(), category.trim(), value, income, frequency, transactionDate)
             }
         }) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
