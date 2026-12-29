@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -650,9 +651,10 @@ fun MiniCard(title: String, value: String, color: Color, modifier: Modifier = Mo
 }
 
 @Composable
-fun TransactionCard(t: Transaction, money: NumberFormat, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+fun TransactionCard(t: Transaction, money: NumberFormat, selected: Boolean = false, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selecionado", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontWeight = FontWeight.SemiBold)
                 Text(t.category + " • " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(t.date)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -726,9 +728,9 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { item ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (selectingTransactions) Checkbox(checked = item.id in selectedTransactionIds, onCheckedChange = { checked -> selectedTransactionIds = if (checked) selectedTransactionIds + item.id else selectedTransactionIds - item.id })
-                    Box(Modifier.weight(1f)) { TransactionCard(item, money) { if (selectingTransactions) selectedTransactionIds = if (item.id in selectedTransactionIds) selectedTransactionIds - item.id else selectedTransactionIds + item.id else onEdit(item) } }
+                TransactionCard(item, money, selected = selectingTransactions && item.id in selectedTransactionIds) {
+                    if (selectingTransactions) selectedTransactionIds = if (item.id in selectedTransactionIds) selectedTransactionIds - item.id else selectedTransactionIds + item.id
+                    else onEdit(item)
                 }
             }
         }
