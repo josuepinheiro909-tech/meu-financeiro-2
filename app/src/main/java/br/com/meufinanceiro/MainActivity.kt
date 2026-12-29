@@ -510,6 +510,8 @@ fun GoalsScreen(
     var showDeadlineDialog by remember { mutableStateOf(false) }
     var deadlineText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Goal?>(null) }
+    val context = LocalContext.current
+    var invalidDeadline by remember { mutableStateOf(false) }
     LaunchedEffect(openGoalId) {
         if (openGoalId != null) {
             selectedGoalId = openGoalId
@@ -620,6 +622,7 @@ fun GoalsScreen(
         AlertDialog(onDismissRequest = { showDeadlineDialog = false }, title = { Text("Alterar prazo") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Escolha um prazo rápido ou informe uma data.")
+                if (invalidDeadline) Text("Data inválida. Use uma data real no formato DD/MM/AAAA, igual ou posterior a hoje.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,1); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }) { Text("1 mês") }
                     OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,3); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }) { Text("3 meses") }
@@ -630,9 +633,10 @@ fun GoalsScreen(
                 }, label = { Text("Escolher dia (DD/MM/AAAA)") }, placeholder = { Text("00/00/0000") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 TextButton(onClick = {
                     val c = java.util.Calendar.getInstance()
-                    DatePickerDialog(context = LocalContext.current, onDateSet = { _, y, m, d ->
+                    DatePickerDialog(context, { _, y, m, d ->
                         deadlineText = String.format(Locale("pt","BR"), "%02d/%02d/%04d", d,m+1,y)
-                    }, year = c.get(java.util.Calendar.YEAR), month = c.get(java.util.Calendar.MONTH), dayOfMonth = c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                        invalidDeadline = false
+                    }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
                 }) { Text("Abrir calendário") }
             } },
             confirmButton = { TextButton(onClick = {
@@ -641,11 +645,11 @@ fun GoalsScreen(
                     val parsed = parser.parse(deadlineText)
                     if (parsed != null) {
                         val c = java.util.Calendar.getInstance().apply { time = parsed; set(java.util.Calendar.HOUR_OF_DAY,23); set(java.util.Calendar.MINUTE,59); set(java.util.Calendar.SECOND,59) }
-                        if (c.timeInMillis >= System.currentTimeMillis()) { onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }
+                        if (c.timeInMillis >= System.currentTimeMillis()) { onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false; invalidDeadline = false } else invalidDeadline = true
                     }
-                } catch (_: Exception) { }
+                } catch (_: Exception) { invalidDeadline = true }
             }) { Text("Salvar prazo") } },
-            dismissButton = { TextButton(onClick = { onChangeDeadline(goal,0L); showDeadlineDialog = false }) { Text("Sem prazo") } })
+            dismissButton = { TextButton(onClick = { onChangeDeadline(goal,0L); showDeadlineDialog = false; invalidDeadline = false }) { Text("Sem prazo") } })
     }
     deleteTarget?.let { goal ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") }, text = { Text("Os lançamentos desta meta também serão excluídos.") },
