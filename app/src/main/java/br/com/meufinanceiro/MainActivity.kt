@@ -217,15 +217,15 @@ fun FinanceApp() {
             }
         }
     }
-    val accentName = prefs[ACCENT_KEY] ?: "Roxo"
+    val accentName = (prefs[ACCENT_KEY] ?: "Preto").let { if (it in listOf("Roxo", "Verde", "Laranja")) "Preto" else it }
     val themeMode = prefs[THEME_KEY] ?: "Sistema"
-    val backgroundName = prefs[BACKGROUND_KEY] ?: "Padrão"
+    val backgroundName = (prefs[BACKGROUND_KEY] ?: "Preto").let { if (it in listOf("Padrão", "Grafite", "Verde", "Areia")) "Preto" else it }
     val backgroundImageUri = prefs[BACKGROUND_IMAGE_KEY]
     val backupTreeUri = prefs[BACKUP_TREE_KEY]
     var backupFiles by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var showBackupFiles by remember { mutableStateOf(false) }
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
-    val accentColor = when (accentName) { "Preto" -> Color.Black; "Azul" -> Color(0xFF1976D2); else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Accent) }
+    val accentColor = when (accentName) { "Preto" -> Color.Black; "Azul" -> Color(0xFF1976D2); else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color.Black) }
     val appBackground = when (backgroundName) {
         "Preto" -> if (useDark) Color(0xFF000000) else Color(0xFFF2F2F2)
         "Azul" -> if (useDark) Color(0xFF102A50) else Color(0xFFEAF2FC)
