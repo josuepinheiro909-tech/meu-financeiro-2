@@ -78,6 +78,7 @@ private val BACKUP_NAME_KEY = stringPreferencesKey("backup_name")
 private val PIN_HASH_KEY = stringPreferencesKey("pin_hash")
 private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
 private val CATEGORIES_KEY = stringPreferencesKey("saved_categories")
+private val GOAL_QUICK_AMOUNTS_KEY = stringPreferencesKey("goal_quick_amounts")
 private fun encodeCategories(items: List<String>): String = JSONArray(items.distinct()).toString()
 private fun decodeCategories(raw: String?): List<String> = try {
     if (raw.isNullOrBlank()) emptyList() else {
@@ -256,6 +257,7 @@ fun FinanceApp() {
     val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
     val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
     val recurrences = remember(prefs[RECURRENCES_KEY]) { decodeRecurrences(prefs[RECURRENCES_KEY]) }
+    val savedGoalQuickAmounts = remember(prefs[GOAL_QUICK_AMOUNTS_KEY]) { decodeCategories(prefs[GOAL_QUICK_AMOUNTS_KEY]).mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }.take(4).ifEmpty { listOf(5, 10, 20, 50) } }
     val savedCategories = remember(prefs[CATEGORIES_KEY], prefs[TRANSACTIONS_KEY]) {
         (decodeCategories(prefs[CATEGORIES_KEY]) + decodeTransactions(prefs[TRANSACTIONS_KEY]).map { it.category }).map { it.trim() }.filter { it.isNotBlank() }.distinct().sorted()
     }
@@ -431,7 +433,7 @@ fun FinanceApp() {
                 when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
                 1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteMany = { selected -> saveTransactions(transactions.filterNot { t -> selected.any { it.id == t.id } }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
-                2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
+                2 -> GoalsScreen(goals, deposits, money, savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map(Int::toString)) } } }, collapsedGoalGroups = collapsedGoalGroups, onCollapsedGroupsChange = { collapsedGoalGroups = it }, modifier = Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
                     if (amount > 0.0) {
                         val now = System.currentTimeMillis()
                         saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
@@ -512,7 +514,7 @@ fun FinanceApp() {
                 dismissButton = { TextButton(onClick = { showBackupFiles = false }) { Text("Fechar") } })
         }
         if (showTransaction) {
-            TransactionDialog(editing, savedCategories, goals, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
+            TransactionDialog(editing, savedCategories, goals, onDeleteCategory = { category -> scope.launch { context.financeDataStore.edit { pref -> pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]).filterNot { it.equals(category, true) }) } } }, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
                 val now = System.currentTimeMillis()
                 saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
                 saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
@@ -552,6 +554,7 @@ fun FinanceApp() {
 @Composable
 fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goal>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onGoalClick: (Goal) -> Unit) {
     var goalCalculation by remember { mutableStateOf("D") }
+    var goalsExpanded by remember { mutableStateOf(true) }
     val now = System.currentTimeMillis()
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("MEU FINANCEIRO", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -564,7 +567,11 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             MiniCard("Despesas", money.format(transactions.filter { !it.income }.sumOf { it.amount }), Red, Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
-        Text("Minhas metas", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Minhas metas", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { goalsExpanded = !goalsExpanded }) { Text(if (goalsExpanded) "Recolher ⌃" else "Abrir ⌄") }
+        }
+        if (goalsExpanded) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("D" to "Dia", "S" to "Semana", "M" to "Mês").forEach { (key, label) ->
@@ -596,6 +603,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
                     )
                 }
             }
+        }
         }
         Spacer(Modifier.height(14.dp))
         Text("Lançamentos recentes", fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -648,9 +656,11 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
             Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!selectingTransactions) {
-                    OutlinedButton(onClick = { showEditPicker = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Editar") }
-                    OutlinedButton(onClick = { showDeletePicker = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Excluir", color = Red) }
-                    OutlinedButton(onClick = { selectingTransactions = true; selectedTransactionIds = emptySet() }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("☐ Selecionar") }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        TextButton(onClick = { showEditPicker = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("Editar", fontSize = 12.sp) }
+                        TextButton(onClick = { showDeletePicker = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("Excluir", color = Red, fontSize = 12.sp) }
+                        TextButton(onClick = { selectingTransactions = true; selectedTransactionIds = emptySet() }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("☐ Selecionar", fontSize = 12.sp) }
+                    }
                 } else {
                     OutlinedButton(onClick = {
                         val visibleIds = filtered.map { it.id }.toSet()
@@ -664,7 +674,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
         OutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Procurar lançamento") }, placeholder = { Text("Nome, categoria, valor ou data") }, singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("Todos", "Entradas", "Despesas", "Repetições").forEach { option ->
-                FilterChip(filter == option, { filter = option; selectedTransactionIds = emptySet() }, label = { Text(option) })
+                FilterChip(filter == option, { filter = option; selectedTransactionIds = emptySet() }, label = { Text(option, fontSize = 11.sp) }, modifier = Modifier.height(32.dp))
             }
         }
         if (filter == "Repetições") {
@@ -747,6 +757,10 @@ fun GoalsScreen(
     goals: List<Goal>,
     deposits: List<GoalDeposit>,
     money: NumberFormat,
+    quickAmounts: List<Int>,
+    onSaveQuickAmounts: (List<Int>) -> Unit,
+    collapsedGoalGroups: Set<String>,
+    onCollapsedGroupsChange: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
     openGoalId: String?,
     onOpenGoalHandled: () -> Unit,
@@ -763,11 +777,9 @@ fun GoalsScreen(
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
     var movementTitle by remember { mutableStateOf("") }
-    var recurringTitle by remember { mutableStateOf("") }
-    var recurringAmount by remember { mutableStateOf("0,0") }
-    var recurringWithdrawal by remember { mutableStateOf(false) }
-    var recurringFrequency by remember { mutableStateOf("Mês") }
-    var showRecurringDialog by remember { mutableStateOf(false) }
+    var showQuickAmountDialog by remember { mutableStateOf(false) }
+    var quickAmountInput by remember { mutableStateOf("") }
+    var quickAmountError by remember { mutableStateOf(false) }
     var withdrawal by remember { mutableStateOf(false) }
     var showMoneyDialog by remember { mutableStateOf(false) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
@@ -797,7 +809,7 @@ fun GoalsScreen(
                 TextButton(onClick = { selectingGoals = !selectingGoals; selectedGoalIds = emptySet() }) { Text(if (selectingGoals) "Cancelar" else "Selecionar") }
             }
             if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = { confirmBulkGoalDelete = true }) { Text("Excluir (${selectedGoalIds.size})", color = Red) } }
-            else Button(onClick = onAddGoal, modifier = Modifier.fillMaxWidth()) { Text("＋ Adicionar meta") }
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { FilledTonalButton(onClick = onAddGoal, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Meta", fontSize = 13.sp) } }
             Text("Organizar metas", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Personalizada", "Nome", "Maior valor", "Progresso", "Prazo").forEach { option ->
@@ -818,7 +830,7 @@ fun GoalsScreen(
                 groupedGoals.forEach { (groupName, groupItems) ->
                     item(key = "group-$groupName") {
                         Row(Modifier.fillMaxWidth().clickable {
-                            collapsedGoalGroups = if (groupName in collapsedGoalGroups) collapsedGoalGroups - groupName else collapsedGoalGroups + groupName
+                            onCollapsedGroupsChange(if (groupName in collapsedGoalGroups) collapsedGoalGroups - groupName else collapsedGoalGroups + groupName)
                         }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (groupName in collapsedGoalGroups) "▸" else "▾", color = Accent, fontSize = 18.sp)
                             Spacer(Modifier.width(8.dp))
@@ -904,7 +916,7 @@ fun GoalsScreen(
                 Button(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = false; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Adicionar") }
                 OutlinedButton(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = true; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Retirar") }
             }
-            OutlinedButton(onClick = { recurringTitle = ""; recurringAmount = "0,0"; recurringWithdrawal = false; recurringFrequency = "Mês"; showRecurringDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("＋ Lançamento recorrente") }
+            OutlinedButton(onClick = { showQuickAmountDialog = true; quickAmountInput = ""; quickAmountError = false }, modifier = Modifier.fillMaxWidth()) { Text("Personalizar valores rápidos") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { onEditGoal(goal) }, modifier = Modifier.weight(1f)) { Text("Editar") }
                 OutlinedButton(onClick = { deadlineText = if (goal.deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else ""; showDeadlineDialog = true }, modifier = Modifier.weight(1f)) { Text(if (goal.deadline > 0L) "Alterar prazo" else "Definir prazo") }
@@ -936,7 +948,7 @@ fun GoalsScreen(
                 OutlinedTextField(movementTitle, { movementTitle = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(5, 10, 20, 50).forEach { extra ->
+                    quickAmounts.forEach { extra ->
                         OutlinedButton(onClick = { amount = moneyInput((parseMoney(amount) ?: 0.0) + extra) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text("+$extra", maxLines = 1) }
                     }
                 }
@@ -956,23 +968,22 @@ fun GoalsScreen(
                 dismissButton = { TextButton(onClick = { confirmNegativeWithdrawal = null }) { Text("Cancelar") } })
         }
     }
-    if (showRecurringDialog && currentGoal != null) {
-        val goal = currentGoal
-        AlertDialog(onDismissRequest = { showRecurringDialog = false }, title = { Text("Lançamento recorrente da meta") },
+    if (showQuickAmountDialog) {
+        AlertDialog(onDismissRequest = { showQuickAmountDialog = false }, title = { Text("Personalizar valores rápidos") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(recurringTitle, { recurringTitle = it }, label = { Text("Descrição") }, singleLine = true)
-                OutlinedTextField(recurringAmount, { recurringAmount = centsInput(it) }, label = { Text("Valor (R$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = !recurringWithdrawal, onClick = { recurringWithdrawal = false }, label = { Text("Adicionar") })
-                    FilterChip(selected = recurringWithdrawal, onClick = { recurringWithdrawal = true }, label = { Text("Retirar") })
+                Text("Adicione até 4 valores para os botões de adicionar ou retirar.")
+                quickAmounts.forEachIndexed { index, value ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("＋ R$ $value", modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onSaveQuickAmounts(quickAmounts.filterIndexed { i, _ -> i != index }) }) { Text("Apagar", color = Red) }
+                    }
                 }
-                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Dia", "Semana", "Mês").forEach { option -> FilterChip(selected = recurringFrequency == option, onClick = { recurringFrequency = option }, label = { Text(option) }) }
-                }
-                Text("A repetição será registrada quando o aplicativo abrir ou estiver em uso.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                OutlinedButton(onClick = { quickAmountInput = ""; quickAmountError = false }, modifier = Modifier.fillMaxWidth()) { Text("Adicionar novo valor") }
+                OutlinedTextField(quickAmountInput, { quickAmountInput = it.filter(Char::isDigit).take(6); quickAmountError = false }, label = { Text("Novo valor (R$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                if (quickAmountError) Text(if (quickAmounts.size >= 4) "Limite de 4 botões atingido. Apague um valor antes de adicionar outro." else "Informe um valor inteiro maior que zero.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
-            confirmButton = { TextButton(onClick = { parseMoney(recurringAmount)?.let { onAddRecurring(goal, recurringTitle.ifBlank { "Lançamento recorrente" }, it, recurringWithdrawal, recurringFrequency); showRecurringDialog = false } }) { Text("Salvar repetição") } },
-            dismissButton = { TextButton(onClick = { showRecurringDialog = false }) { Text("Cancelar") } })
+            confirmButton = { TextButton(onClick = { val value = quickAmountInput.toIntOrNull(); if (quickAmounts.size >= 4) quickAmountError = true else if (value == null || value <= 0) quickAmountError = true else { onSaveQuickAmounts((quickAmounts + value).distinct().take(4)); quickAmountInput = ""; quickAmountError = false } }) { Text("Adicionar valor") } },
+            dismissButton = { TextButton(onClick = { showQuickAmountDialog = false }) { Text("Fechar") } })
     }
     if (showDeadlineDialog && currentGoal != null) {
         val goal = currentGoal
@@ -1027,7 +1038,8 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     val totalTarget = goals.sumOf { it.target }
     val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
     val now = System.currentTimeMillis()
-    var period by remember { mutableStateOf("Dias") }
+    var period by remember { mutableStateOf("Horas") }
+    var chartExpanded by remember { mutableStateOf(true) }
     var selectedIndex by remember { mutableIntStateOf(-1) }
 
     val ranges = remember(period, now) {
@@ -1117,7 +1129,12 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Entradas e despesas", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().clickable { chartExpanded = !chartExpanded }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Entradas e despesas", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(if (chartExpanded) "Recolher ⌃" else "Abrir gráfico ⌄", color = Accent, fontSize = 12.sp)
+                }
+                if (chartExpanded) {
+                Text(when (period) {
                 Text(when (period) {
                     "Minutos" -> "Última hora, dividida em intervalos de 5 minutos"
                     "Horas" -> "Hoje, separado por hora"
@@ -1182,13 +1199,14 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     Text("● Despesas", color = Red, fontSize = 11.sp)
                 }
                 Text("Toque em uma coluna para consultar os valores daquele período.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
-        SummaryCard("Total de entradas", money.format(income), Green)
-        SummaryCard("Total de despesas", money.format(expenses), Red)
-        SummaryCard("Saldo", money.format(income-expenses), financialColor(income-expenses))
+        SummaryCard("Entrada", money.format(income), Green)
+        SummaryCard("Despesa", money.format(expenses), Red)
         SummaryCard("Lançamentos", items.size.toString(), Accent)
+        SummaryCard("Saldo", money.format(income-expenses), financialColor(income-expenses))
         Spacer(Modifier.height(8.dp))
         Text("Metas", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SummaryCard("Metas criadas", goals.size.toString(), Accent)
@@ -1397,7 +1415,7 @@ fun SettingsRow(title: String, subtitle: String) {
 }
 
 @Composable
-fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, goals: List<Goal>, onDismiss: () -> Unit, onMoveGoal: (Goal, Double, Boolean, String) -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
+fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, goals: List<Goal>, onDeleteCategory: (String) -> Unit, onDismiss: () -> Unit, onMoveGoal: (Goal, Double, Boolean, String) -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
     var goalMode by remember(existing?.id) { mutableStateOf(false) }
     var selectedGoalId by remember(existing?.id) { mutableStateOf(goals.firstOrNull()?.id) }
@@ -1405,11 +1423,8 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
     var goalWithdrawal by remember(existing?.id) { mutableStateOf(false) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.let { moneyInput(it) } ?: "") }
-    var income by remember(existing?.id) { mutableStateOf(existing?.income ?: false) }
-    var frequency by remember(existing?.id) { mutableStateOf("Nunca") }
+    var income by remember(existing?.id) { mutableStateOf(existing?.income ?: true) }
     var transactionDate by remember(existing?.id) { mutableLongStateOf(existing?.date ?: System.currentTimeMillis()) }
-    val context = LocalContext.current
-    val dateLabel = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(transactionDate))
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1422,7 +1437,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                 if (goalMode && existing == null) {
                     val chosenGoal = goals.firstOrNull { it.id == selectedGoalId }
                     Box {
-                        OutlinedButton(onClick = { goalMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = goals.isNotEmpty()) { Text(chosenGoal?.let { it.emoji + "  " + it.title } ?: "Escolher meta") }
+                        OutlinedButton(onClick = { goalMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = goals.isNotEmpty()) { Text(chosenGoal?.let { it.emoji + "  " + it.title + "  ⌄" } ?: "Escolher meta  ⌄  (toque para abrir)") }
                         DropdownMenu(expanded = goalMenuExpanded, onDismissRequest = { goalMenuExpanded = false }) {
                             goals.forEach { goal -> DropdownMenuItem(text = { Text(goal.emoji + "  " + goal.title) }, onClick = { selectedGoalId = goal.id; goalMenuExpanded = false }) }
                         }
@@ -1435,51 +1450,41 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     Text("Sugestões parecidas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Column(Modifier.fillMaxWidth().padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         matchingCategories.forEach { suggestion ->
-                            TextButton(onClick = { category = suggestion }, modifier = Modifier.fillMaxWidth()) {
-                                Text(suggestion, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { category = suggestion }, modifier = Modifier.weight(1f)) { Text(suggestion, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Start) }
+                                TextButton(onClick = { onDeleteCategory(suggestion) }) { Text("×", color = Red) }
                             }
                         }
                     }
                 } else if (suggestedCategories.isNotEmpty() && category.isBlank()) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        suggestedCategories.take(3).forEach { suggestion -> FilterChip(selected = false, onClick = { category = suggestion }, label = { Text(suggestion, maxLines = 1) }) }
+                        suggestedCategories.take(3).forEach { suggestion ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(selected = false, onClick = { category = suggestion }, label = { Text(suggestion, maxLines = 1) })
+                                TextButton(onClick = { onDeleteCategory(suggestion) }, contentPadding = PaddingValues(0.dp)) { Text("×", color = Red) }
+                            }
+                        }
                     }
                 }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
                 if (!isMoneyInputValid(amount)) Text("Digite somente números.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                if (existing == null && !goalMode) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 20, 50).forEach { extra -> OutlinedButton(onClick = { amount = moneyInput((parseMoney(amount) ?: 0.0) + extra) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)) { Text("+$extra", fontSize = 12.sp, maxLines = 1) } }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = if (goalMode) !goalWithdrawal else income, onClick = { if (goalMode) goalWithdrawal = false else income = true }, label = { Text(if (goalMode) "Adicionar" else "Entrada", color = Green) }, modifier = Modifier.weight(1f))
                     FilterChip(selected = if (goalMode) goalWithdrawal else !income, onClick = { if (goalMode) goalWithdrawal = true else income = false }, label = { Text(if (goalMode) "Retirar" else "Saída", color = Red) }, modifier = Modifier.weight(1f))
                 }
-                if (existing == null && !goalMode) {
-                    Text("Repetir lançamento", fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Nunca", "Hora", "Dia", "Semana", "Mês").forEach { option -> FilterChip(selected = frequency == option, onClick = { frequency = option }, label = { Text(option) }) }
-                    }
-                    if (frequency != "Nunca") {
-                        Text("Primeiro lançamento: $dateLabel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        OutlinedButton(onClick = {
-                            val c = java.util.Calendar.getInstance().apply { timeInMillis = transactionDate }
-                            DatePickerDialog(context, { _, y, m, d ->
-                                c.set(y,m,d)
-                                TimePickerDialog(context, { _, h, min ->
-                                    c.set(java.util.Calendar.HOUR_OF_DAY,h); c.set(java.util.Calendar.MINUTE,min); c.set(java.util.Calendar.SECOND,0)
-                                    transactionDate = c.timeInMillis
-                                }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), true).show()
-                            }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Definir data e horário da repetição") }
-                    }
-                    Text("Nunca mantém o lançamento sem repetição.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                }
+                if (existing == null && !goalMode) Text("Lançamento único.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         },
         confirmButton = { TextButton(enabled = parseMoney(amount) != null && (!goalMode || (existing == null && goals.any { it.id == selectedGoalId })), onClick = {
             val value = parseMoney(amount)
             if (value != null) {
                 if (goalMode && existing == null) goals.firstOrNull { it.id == selectedGoalId }?.let { goal -> onMoveGoal(goal, value, goalWithdrawal, title.trim().ifBlank { if (goalWithdrawal) "Retirada" else "Adição" }) }
-                else if (category.isNotBlank()) onSave(title.trim(), category.trim(), value, income, frequency, transactionDate)
+                else if (category.isNotBlank()) onSave(title.trim(), category.trim(), value, income, "Nunca", transactionDate)
             }
         }) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
@@ -1514,12 +1519,14 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
             }
             OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),visualTransformation=MoneyVisualTransformation())
             if (!isMoneyInputValid(target)) Text("Digite somente números.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-            Text("Prazo da meta", fontWeight = FontWeight.SemiBold)
-            OutlinedButton(onClick = {
-                val c = java.util.Calendar.getInstance().apply { if (deadline > 0L) timeInMillis = deadline }
-                DatePickerDialog(context, { _, y, m, d -> deadline = java.util.Calendar.getInstance().apply { set(y,m,d,23,59,59); set(java.util.Calendar.MILLISECOND,0) }.timeInMillis }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
-            }, modifier = Modifier.fillMaxWidth()) { Text(if (deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(deadline)) else "Definir prazo") }
-            if (deadline > 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
+            if (existing == null) {
+                Text("Prazo da meta", fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = {
+                    val c = java.util.Calendar.getInstance().apply { if (deadline > 0L) timeInMillis = deadline }
+                    DatePickerDialog(context, { _, y, m, d -> deadline = java.util.Calendar.getInstance().apply { set(y,m,d,23,59,59); set(java.util.Calendar.MILLISECOND,0) }.timeInMillis }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(deadline)) else "Definir prazo") }
+                if (deadline > 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
+            }
         } },
         confirmButton={ TextButton(onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,group.trim()) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
         dismissButton={ TextButton(onClick=onDismiss) { Text("Cancelar") } })
