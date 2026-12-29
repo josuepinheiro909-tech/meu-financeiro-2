@@ -78,6 +78,7 @@ private val BACKUP_NAME_KEY = stringPreferencesKey("backup_name")
 private val PIN_HASH_KEY = stringPreferencesKey("pin_hash")
 private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
 private val CATEGORIES_KEY = stringPreferencesKey("saved_categories")
+private val HIDDEN_CATEGORIES_KEY = stringPreferencesKey("hidden_categories")
 private val GOAL_QUICK_AMOUNTS_KEY = stringPreferencesKey("goal_quick_amounts")
 private fun encodeCategories(items: List<String>): String = JSONArray(items.distinct()).toString()
 private fun decodeCategories(raw: String?): List<String> = try {
@@ -258,8 +259,9 @@ fun FinanceApp() {
     val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
     val recurrences = remember(prefs[RECURRENCES_KEY]) { decodeRecurrences(prefs[RECURRENCES_KEY]) }
     val savedGoalQuickAmounts = remember(prefs[GOAL_QUICK_AMOUNTS_KEY]) { decodeCategories(prefs[GOAL_QUICK_AMOUNTS_KEY]).mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }.take(4).ifEmpty { listOf(5, 10, 20, 50) } }
-    val savedCategories = remember(prefs[CATEGORIES_KEY], prefs[TRANSACTIONS_KEY]) {
-        (decodeCategories(prefs[CATEGORIES_KEY]) + decodeTransactions(prefs[TRANSACTIONS_KEY]).map { it.category }).map { it.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    val savedCategories = remember(prefs[CATEGORIES_KEY], prefs[TRANSACTIONS_KEY], prefs[HIDDEN_CATEGORIES_KEY]) {
+        val hidden = decodeCategories(prefs[HIDDEN_CATEGORIES_KEY]).toSet()
+        (decodeCategories(prefs[CATEGORIES_KEY]) + decodeTransactions(prefs[TRANSACTIONS_KEY]).map { it.category }).map { it.trim() }.filter { it.isNotBlank() && it !in hidden }.distinct().sorted()
     }
     val savedPinHash = prefs[PIN_HASH_KEY].orEmpty()
     var unlocked by remember { mutableStateOf(savedPinHash.isBlank()) }
@@ -514,7 +516,7 @@ fun FinanceApp() {
                 dismissButton = { TextButton(onClick = { showBackupFiles = false }) { Text("Fechar") } })
         }
         if (showTransaction) {
-            TransactionDialog(editing, savedCategories, goals, onDeleteCategory = { category -> scope.launch { context.financeDataStore.edit { pref -> pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]).filterNot { it.equals(category, true) }) } } }, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
+            TransactionDialog(editing, savedCategories, goals, onDeleteCategory = { category -> scope.launch { context.financeDataStore.edit { pref -> pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]) + category); pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]).filterNot { it.equals(category, true) }) } } }, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
                 val now = System.currentTimeMillis()
                 saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
                 saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
@@ -524,7 +526,7 @@ fun FinanceApp() {
                 val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title.ifBlank { category }, category, amount, income, transactionDate)
                 saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
                 scope.launch { context.financeDataStore.edit { pref ->
-                    pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]) + item.category)
+                    pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]) + item.category); pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]).filterNot { !it.equals(item.category, true) })
                 } }
                 if (editing == null && frequency != "Nunca") {
                     val firstNext = advanceRecurrence(item.date, frequency)
@@ -790,7 +792,6 @@ fun GoalsScreen(
     var goalOrder by remember { mutableStateOf("Personalizada") }
     var selectedGoalIds by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkGoalDelete by remember { mutableStateOf(false) }
-    var collapsedGoalGroups by remember { mutableStateOf(setOf<String>()) }
     val context = LocalContext.current
     var invalidDeadline by remember { mutableStateOf(false) }
     LaunchedEffect(openGoalId) {
