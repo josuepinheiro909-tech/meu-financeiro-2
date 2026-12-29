@@ -559,9 +559,10 @@ fun FinanceApp() {
                                         decodeCategories(array.toString()).mapNotNull { it.toIntOrNull()?.takeIf { value -> value > 0 } }.distinct().take(4)
                                     }
                                     val restoredTheme = root.optString("themeMode").takeIf { it in listOf("Sistema", "Claro", "Escuro") }
-                                    require(importedTx.all { it.amount > 0.0 && it.amount.isFinite() })
-                                    require(gs.all { it.target > 0.0 && it.target.isFinite() && it.saved.isFinite() })
-                                    require(ds.all { it.amount > 0.0 && gs.any { g -> g.id == it.goalId } })
+                                    require(importedTx.all { it.category.isNotBlank() && it.amount > 0.0 && it.amount.isFinite() })
+                                    require(gs.all { it.title.isNotBlank() && it.target > 0.0 && it.target.isFinite() && it.saved.isFinite() })
+                                    require(ds.all { it.amount > 0.0 && it.amount.isFinite() && gs.any { g -> g.id == it.goalId } })
+                                    require(rs.all { it.amount > 0.0 && it.amount.isFinite() && (it.title.isNotBlank() || it.category.isNotBlank()) && (it.goalId == null || gs.any { g -> g.id == it.goalId }) })
                                     val tx = transactionsWithGoalHistory(importedTx, gs, ds)
                                     scope.launch {
                                         context.financeDataStore.edit { pref ->
