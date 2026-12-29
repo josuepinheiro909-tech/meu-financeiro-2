@@ -477,7 +477,6 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     var amount by remember { mutableStateOf("") }
     var withdrawal by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Goal?>(null) }
-    var showDeletePicker by remember { mutableStateOf(false) }
     var historyTarget by remember { mutableStateOf<Goal?>(null) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
     Column(modifier.fillMaxSize().padding(16.dp)) {
