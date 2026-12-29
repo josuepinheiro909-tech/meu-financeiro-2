@@ -335,6 +335,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     var withdrawal by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Goal?>(null) }
     var historyTarget by remember { mutableStateOf<Goal?>(null) }
+    var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
@@ -362,13 +363,33 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
         }
     }
     selected?.let { goal ->
-        AlertDialog(onDismissRequest = { selected = null }, title = { Text(if (withdrawal) "Retirar da meta" else "Adicionar à meta") },
+        AlertDialog(onDismissRequest = { selected = null; confirmNegativeWithdrawal = null }, title = { Text(if (withdrawal) "Retirar da meta" else "Adicionar à meta") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
-            confirmButton = { TextButton(onClick = { parseMoney(amount)?.let { onMoveMoney(goal, it, withdrawal); selected = null } }) { Text(if (withdrawal) "Retirar" else "Adicionar") } },
-            dismissButton = { TextButton(onClick = { selected = null }) { Text("Cancelar") } })
+            confirmButton = { TextButton(onClick = {
+                parseMoney(amount)?.let { value ->
+                    if (withdrawal && goal.saved - value < 0.0) confirmNegativeWithdrawal = value
+                    else { onMoveMoney(goal, value, withdrawal); selected = null }
+                }
+            }) { Text(if (withdrawal) "Retirar" else "Adicionar") } },
+            dismissButton = { TextButton(onClick = { selected = null; confirmNegativeWithdrawal = null }) { Text("Cancelar") } })
+        confirmNegativeWithdrawal?.let { value ->
+            AlertDialog(
+                onDismissRequest = { confirmNegativeWithdrawal = null },
+                title = { Text("Confirmar saldo negativo?") },
+                text = { Text("Essa retirada deixará sua meta com saldo negativo de ${money.format(goal.saved - value)}. Deseja continuar?") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onMoveMoney(goal, value, true)
+                        confirmNegativeWithdrawal = null
+                        selected = null
+                    }) { Text("Continuar") }
+                },
+                dismissButton = { TextButton(onClick = { confirmNegativeWithdrawal = null }) { Text("Cancelar") } }
+            )
+        }
     }
     historyTarget?.let { goal ->
         val history = deposits.filter { it.goalId == goal.id }.sortedByDescending { it.date }
