@@ -250,19 +250,32 @@ fun FinanceApp() {
         scope.launch { context.financeDataStore.edit { it[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(list) } }
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+    fun backupDirectory(): DocumentFile? {
+        val rootUri = backupTreeUri ?: return null
+        val root = DocumentFile.fromTreeUri(context, Uri.parse(rootUri)) ?: return null
+        return root.findFile("Meu Financeiro") ?: root.createDirectory("Meu Financeiro")
+    }
+    fun saveBackupIntoFolder() {
+        try {
+            val folder = backupDirectory() ?: throw IllegalStateException()
+            val file = folder.createFile("application/json", "backup-${System.currentTimeMillis()}.json") ?: throw IllegalStateException()
+            val data = JSONObject().put("transactions", JSONArray(encodeTransactions(transactions)))
+                .put("goals", JSONArray(encodeGoals(goals)))
+                .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
+                .put("recurrences", JSONArray(encodeRecurrences(recurrences)))
+                .put("accentColor", accentName).put("backgroundColor", backgroundName)
+            context.contentResolver.openOutputStream(file.uri)?.use { it.write(data.toString(2).toByteArray()) }
+                ?: throw IllegalStateException()
+            Toast.makeText(context, "Backup salvo na pasta Meu Financeiro.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) { Toast.makeText(context, "Não foi possível salvar o backup.", Toast.LENGTH_LONG).show() }
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try {
-                val root = JSONObject().put("transactions", JSONArray(encodeTransactions(transactions)))
-                    .put("goals", JSONArray(encodeGoals(goals)))
-                    .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
-                    .put("recurrences", JSONArray(encodeRecurrences(recurrences)))
-                     .put("accentColor", accentName)
-                    .put("backgroundColor", backgroundName)
-                val output = context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Não foi possível abrir o arquivo.")
-                output.use { it.write(root.toString(2).toByteArray()) }
-                Toast.makeText(context, "Backup salvo com sucesso.", Toast.LENGTH_LONG).show()
-            } catch (_: Exception) { Toast.makeText(context, "Não foi possível salvar o backup.", Toast.LENGTH_LONG).show() }
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                scope.launch { context.financeDataStore.edit { it[BACKUP_TREE_KEY] = uri.toString() } }
+                Toast.makeText(context, "Pasta escolhida. Toque novamente na ação.", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) { Toast.makeText(context, "Não foi possível acessar a pasta.", Toast.LENGTH_LONG).show() }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -270,34 +283,27 @@ fun FinanceApp() {
             try {
                 val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 val root = JSONObject(raw)
-                val transactionsArray = root.optJSONArray("transactions")
-                    ?: throw IllegalArgumentException("Backup sem lançamentos.")
-                val goalsArray = root.optJSONArray("goals")
-                    ?: throw IllegalArgumentException("Backup sem metas.")
+                val transactionsArray = root.optJSONArray("transactions") ?: throw IllegalArgumentException()
+                val goalsArray = root.optJSONArray("goals") ?: throw IllegalArgumentException()
                 val newTransactions = decodeTransactions(transactionsArray.toString())
                 val newGoals = decodeGoals(goalsArray.toString())
                 val newDeposits = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
                 val newRecurrences = decodeRecurrences(root.optJSONArray("recurrences")?.toString())
-                require(newTransactions.all { it.category.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 }) { "Lançamento inválido." }
-                require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() }) { "Meta inválida." }
-                require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { goal -> goal.id == it.goalId } }) { "Histórico inválido." }
-                require(newRecurrences.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 && it.frequency in listOf("Hora", "Dia", "Semana", "Mês", "Diário", "Semanal", "Mensal") }) { "Recorrência inválida." }
-                val restoredAccent = root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }
-                val restoredBackground = root.optString("backgroundColor").takeIf { it in listOf("Padrão", "Grafite", "Azul", "Verde", "Areia") }
+                require(newTransactions.all { it.category.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 })
+                require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() })
+                require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { g -> g.id == it.goalId } })
                 scope.launch {
-                    try {
-                        context.financeDataStore.edit { preferences ->
-                            preferences[TRANSACTIONS_KEY] = encodeTransactions(newTransactions)
-                            preferences[GOALS_KEY] = encodeGoals(newGoals)
-                            preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(newDeposits)
-                            preferences[RECURRENCES_KEY] = encodeRecurrences(newRecurrences)
-                            if (restoredAccent != null) preferences[ACCENT_KEY] = restoredAccent
-                            if (restoredBackground != null) preferences[BACKGROUND_KEY] = restoredBackground
-                        }
-                        Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
-                    } catch (_: Exception) {
-                        Toast.makeText(context, "Falha ao restaurar o backup.", Toast.LENGTH_LONG).show()
+                    context.financeDataStore.edit { preferences ->
+                        preferences[TRANSACTIONS_KEY] = encodeTransactions(newTransactions)
+                        preferences[GOALS_KEY] = encodeGoals(newGoals)
+                        preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(newDeposits)
+                        preferences[RECURRENCES_KEY] = encodeRecurrences(newRecurrences)
+                        val a = root.optString("accentColor")
+                        val b = root.optString("backgroundColor")
+                        if (a == "Preto" || a == "Azul" || a.matches(Regex("^#[0-9A-Fa-f]{8}$"))) preferences[ACCENT_KEY] = a
+                        if (b == "Preto" || b == "Azul" || b.matches(Regex("^#[0-9A-Fa-f]{8}$"))) preferences[BACKGROUND_KEY] = b
                     }
+                    Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
                 }
             } catch (_: Exception) { Toast.makeText(context, "Arquivo de backup inválido.", Toast.LENGTH_LONG).show() }
         }
@@ -338,7 +344,7 @@ fun FinanceApp() {
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) }, onDeleteMany = { selected -> val ids = selected.map { it.id }.toSet(); saveGoals(goals.filterNot { it.id in ids }); saveDeposits(deposits.filterNot { it.goalId in ids }) },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
-                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } })
+                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { if (backupTreeUri == null) folderPicker.launch(null) else saveBackupIntoFolder() }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } })
                 }
             }
         }
