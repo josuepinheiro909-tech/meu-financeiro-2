@@ -76,7 +76,7 @@ private fun financialColor(value: Double): Color = when {
 }
 
 private fun isMoneyInputValid(raw: String): Boolean =
-    raw.isBlank() || raw.matches(Regex("^\\d+(?:,\\d{0,2})?$")) ||
+    raw.isBlank() || raw.matches(Regex("^\\d+(?:[,.]\\d{0,2})?$")) ||
         raw.matches(Regex("^\\d{1,3}(?:\\.\\d{3})+(?:,\\d{0,2})?$"))
 
 private fun parseMoney(raw: String): Double? {
@@ -134,8 +134,8 @@ private fun advanceRecurrence(time: Long, frequency: String): Long =
         timeInMillis = time
         when (frequency) {
             "Hora" -> add(java.util.Calendar.HOUR_OF_DAY, 1)
-            "Dia" -> add(java.util.Calendar.DAY_OF_YEAR, 1)
-            "Semana" -> add(java.util.Calendar.WEEK_OF_YEAR, 1)
+            "Dia", "Diário" -> add(java.util.Calendar.DAY_OF_YEAR, 1)
+            "Semana", "Semanal" -> add(java.util.Calendar.WEEK_OF_YEAR, 1)
             else -> add(java.util.Calendar.MONTH, 1)
         }
     }.timeInMillis
@@ -271,7 +271,7 @@ fun FinanceApp() {
                 require(newTransactions.all { it.category.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 }) { "Lançamento inválido." }
                 require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() }) { "Meta inválida." }
                 require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { goal -> goal.id == it.goalId } }) { "Histórico inválido." }
-                require(newRecurrences.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 && it.frequency in listOf("Hora", "Dia", "Semana", "Mês") }) { "Recorrência inválida." }
+                require(newRecurrences.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 && it.frequency in listOf("Hora", "Dia", "Semana", "Mês", "Diário", "Semanal", "Mensal") }) { "Recorrência inválida." }
                 val restoredAccent = root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }
                 val restoredBackground = root.optString("backgroundColor").takeIf { it in listOf("Padrão", "Grafite", "Azul", "Verde", "Areia") }
                 scope.launch {
