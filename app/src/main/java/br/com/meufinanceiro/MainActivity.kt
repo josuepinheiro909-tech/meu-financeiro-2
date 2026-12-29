@@ -979,7 +979,6 @@ fun GoalsScreen(
                         TextButton(onClick = { onSaveQuickAmounts(quickAmounts.filterIndexed { i, _ -> i != index }) }) { Text("Apagar", color = Red) }
                     }
                 }
-                OutlinedButton(onClick = { quickAmountInput = ""; quickAmountError = false }, modifier = Modifier.fillMaxWidth()) { Text("Adicionar novo valor") }
                 OutlinedTextField(quickAmountInput, { quickAmountInput = it.filter(Char::isDigit).take(6); quickAmountError = false }, label = { Text("Novo valor (R$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 if (quickAmountError) Text(if (quickAmounts.size >= 4) "Limite de 4 botões atingido. Apague um valor antes de adicionar outro." else "Informe um valor inteiro maior que zero.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
