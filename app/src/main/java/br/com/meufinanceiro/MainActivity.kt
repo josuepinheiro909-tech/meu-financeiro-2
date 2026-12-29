@@ -383,6 +383,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     var filter by remember { mutableStateOf("Todos") }
     var confirmDelete by remember { mutableStateOf<Transaction?>(null) }
     var confirmDeleteRule by remember { mutableStateOf<RecurringTransaction?>(null) }
+    var showDeletePicker by remember { mutableStateOf(false) }
     var showEditPicker by remember { mutableStateOf(false) }
     val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
     Column(modifier.fillMaxSize().padding(16.dp)) {
