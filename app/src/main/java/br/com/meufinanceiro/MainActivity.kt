@@ -73,6 +73,7 @@ private val BACKGROUND_KEY = stringPreferencesKey("background_color")
 private val BACKGROUND_IMAGE_KEY = stringPreferencesKey("background_image_uri")
 private val BACKUP_TREE_KEY = stringPreferencesKey("backup_tree_uri")
 private val BACKUP_NAME_KEY = stringPreferencesKey("backup_name")
+private val PIN_HASH_KEY = stringPreferencesKey("pin_hash")
 private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
@@ -85,6 +86,8 @@ private fun financialColor(value: Double): Color = when {
     value < 0.0 -> Red
     else -> Color.Gray
 }
+
+private fun hashPin(pin: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(pin.toByteArray()).joinToString("") { "%02x".format(it) }
 
 private fun centsInput(raw: String): String = raw.filter { it.isDigit() }.take(15)
 
@@ -243,6 +246,8 @@ fun FinanceApp() {
     val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
     val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
     val recurrences = remember(prefs[RECURRENCES_KEY]) { decodeRecurrences(prefs[RECURRENCES_KEY]) }
+    val savedPinHash = prefs[PIN_HASH_KEY].orEmpty()
+    var unlocked by remember { mutableStateOf(savedPinHash.isBlank()) }
     LaunchedEffect(prefs[RECURRENCES_KEY]) {
         val now = System.currentTimeMillis()
         val due = recurrences.filter { it.nextDate <= now }
@@ -383,6 +388,10 @@ fun FinanceApp() {
     }
 
     MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = Color(0xFF1B1D22), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = Color(0xFFFFFFFF), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
+        if (!unlocked) {
+            PinLockScreen(onUnlock = { entered -> if (hashPin(entered) == savedPinHash) unlocked = true })
+            return@MaterialTheme
+        }
         Scaffold(
             containerColor = if (backgroundImageUri == null) MaterialTheme.colorScheme.background else Color.Transparent,
             floatingActionButton = {
@@ -433,7 +442,7 @@ fun FinanceApp() {
                 },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
-                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } })
+                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
                 }
             }
         }
@@ -1107,10 +1116,16 @@ fun SettingsScreen(
     backgroundName: String,
     onBackgroundChange: (String) -> Unit,
     backgroundImageUri: String?,
-    onBackgroundImageChange: (String?) -> Unit
+    onBackgroundImageChange: (String?) -> Unit,
+    pinEnabled: Boolean,
+    onSetPin: (String?) -> Unit
 ) {
     val context = LocalContext.current
     var paletteTarget by remember { mutableStateOf<String?>(null) }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var pinValue by remember { mutableStateOf("") }
+    var pinConfirm by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf("") }
     val palette = listOf(
         0xFF000000,0xFF212121,0xFF424242,0xFF757575,0xFFBDBDBD,0xFFFFFFFF,
         0xFFB71C1C,0xFFE53935,0xFFFF8A80,0xFFE65100,0xFFFF9800,0xFFFFCC80,
@@ -1175,8 +1190,29 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        SettingsRow("Segurança", "O bloqueio por PIN e biometria ainda não está disponível.")
-        SettingsRow("Armazenamento", "Os dados ficam salvos neste aparelho. O backup na nuvem ainda não está disponível.")
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Segurança", fontWeight = FontWeight.Bold)
+                Text(if (pinEnabled) "Bloqueio por PIN ativado." else "Proteja a abertura do aplicativo com um PIN de 4 a 8 números.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { pinValue = ""; pinConfirm = ""; pinError = ""; showPinDialog = true }) { Text(if (pinEnabled) "Alterar PIN" else "Criar PIN") }
+                    if (pinEnabled) OutlinedButton(onClick = { onSetPin(null) }) { Text("Desativar") }
+                }
+                Text("O PIN é armazenado como resumo criptográfico; não é salvo em texto.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsRow("Armazenamento e nuvem", "O backup pode ser salvo em uma pasta do aparelho ou em um serviço de nuvem disponível no seletor de pastas, como Google Drive, quando instalado e compatível.")
+    }
+    if (showPinDialog) {
+        AlertDialog(onDismissRequest = { showPinDialog = false }, title = { Text(if (pinEnabled) "Alterar PIN" else "Criar PIN") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(pinValue, { pinValue = it.filter(Char::isDigit).take(8) }, label = { Text("Novo PIN (4 a 8 números)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                OutlinedTextField(pinConfirm, { pinConfirm = it.filter(Char::isDigit).take(8) }, label = { Text("Confirmar PIN") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                if (pinError.isNotBlank()) Text(pinError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            } },
+            confirmButton = { TextButton(onClick = { if (pinValue.length !in 4..8) pinError = "Use de 4 a 8 números." else if (pinValue != pinConfirm) pinError = "Os PINs não coincidem." else { onSetPin(pinValue); showPinDialog = false } }) { Text("Salvar PIN") } },
+            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancelar") } })
     }
     if (paletteTarget == "opacity") {
         val currentColor = runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black)
@@ -1220,6 +1256,22 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { paletteTarget = null }) { Text("Fechar") } })
+    }
+}
+
+@Composable
+fun PinLockScreen(onUnlock: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("Meu Financeiro", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text("Digite seu PIN para continuar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = false }, label = { Text("PIN") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+        if (error) Text("PIN incorreto. Tente novamente.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { if (pin.length in 4..8) { onUnlock(pin); error = true; pin = "" } }, enabled = pin.length in 4..8) { Text("Desbloquear") }
     }
 }
 
