@@ -33,6 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.isSystemInDarkTheme
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,22 +50,30 @@ private val TRANSACTIONS_KEY = stringPreferencesKey("transactions")
 private val GOALS_KEY = stringPreferencesKey("goals")
 private val GOAL_DEPOSITS_KEY = stringPreferencesKey("goal_deposits")
 private val ACCENT_KEY = stringPreferencesKey("accent_color")
+private val THEME_KEY = stringPreferencesKey("theme_mode")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
 private val Accent = Color(0xFF8B80F9)
 private val Green = Color(0xFF65D6A1)
 private val Red = Color(0xFFFF7777)
 
+private fun isMoneyInputValid(raw: String): Boolean =
+    raw.isBlank() || raw.matches(Regex("^\\d+(?:,\\d{0,2})?$")) ||
+        raw.matches(Regex("^\\d{1,3}(?:\\.\\d{3})+(?:,\\d{0,2})?$"))
+
 private fun parseMoney(raw: String): Double? {
     val value = raw.trim().replace("R$", "").replace(" ", "")
-    if (value.isEmpty()) return null
+    if (value.isEmpty() || !isMoneyInputValid(value)) return null
     val normalized = if (value.contains(",")) value.replace(".", "").replace(",", ".") else value
     return normalized.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
 }
 
+private fun moneyInput(value: Double): String =
+    String.format(Locale.US, "%.2f", value).replace(".", ",")
+
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String)
-data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long)
+data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false)
 
 private fun encodeTransactions(items: List<Transaction>): String = JSONArray().apply {
     items.forEach { t -> put(JSONObject().apply {
@@ -88,14 +99,14 @@ private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
 }.toString()
 
 private fun encodeGoalDeposits(items: List<GoalDeposit>): String = JSONArray().apply {
-    items.forEach { d -> put(JSONObject().apply { put("id", d.id); put("goalId", d.goalId); put("amount", d.amount); put("date", d.date) }) }
+    items.forEach { d -> put(JSONObject().apply { put("id", d.id); put("goalId", d.goalId); put("amount", d.amount); put("date", d.date); put("isWithdrawal", d.isWithdrawal) }) }
 }.toString()
 
 private fun decodeGoalDeposits(raw: String?): List<GoalDeposit> = try {
     if (raw.isNullOrBlank()) emptyList() else {
         val a = JSONArray(raw)
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
-            GoalDeposit(o.optString("id", UUID.randomUUID().toString()), o.optString("goalId"), o.optDouble("amount"), o.optLong("date", System.currentTimeMillis()))
+            GoalDeposit(o.optString("id", UUID.randomUUID().toString()), o.optString("goalId"), o.optDouble("amount"), o.optLong("date", System.currentTimeMillis()), o.optBoolean("isWithdrawal", false))
         } }
     }
 } catch (_: Exception) { emptyList() }
@@ -126,6 +137,8 @@ fun FinanceApp() {
     val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
     val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
     val accentName = prefs[ACCENT_KEY] ?: "Roxo"
+    val themeMode = prefs[THEME_KEY] ?: "Sistema"
+    val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
     val accentColor = when (accentName) { "Azul" -> Color(0xFF64B5F6); "Verde" -> Color(0xFF65D6A1); "Laranja" -> Color(0xFFFFB74D); else -> Accent }
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var tab by remember { mutableIntStateOf(0) }
@@ -151,7 +164,8 @@ fun FinanceApp() {
                     .put("goals", JSONArray(encodeGoals(goals)))
                     .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
                     .put("accentColor", accentName)
-                context.contentResolver.openOutputStream(uri)?.use { it.write(root.toString(2).toByteArray()) }
+                val output = context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Não foi possível abrir o arquivo.")
+                output.use { it.write(root.toString(2).toByteArray()) }
                 Toast.makeText(context, "Backup salvo com sucesso.", Toast.LENGTH_LONG).show()
             } catch (_: Exception) { Toast.makeText(context, "Não foi possível salvar o backup.", Toast.LENGTH_LONG).show() }
         }
@@ -189,9 +203,9 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = accentColor, secondary = accentColor, background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White)) {
+    MaterialTheme(colorScheme = if (useDark) darkColorScheme(primary = accentColor, secondary = accentColor, background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White) else lightColorScheme(primary = accentColor, secondary = accentColor, background = Color(0xFFF5F5F7), surface = Color.White, onBackground = Color(0xFF171717), onSurface = Color(0xFF171717))) {
         Scaffold(
-            containerColor = Bg,
+            containerColor = MaterialTheme.colorScheme.background,
             floatingActionButton = {
                 if (tab == 0 || tab == 1 || tab == 2) FloatingActionButton(
                     onClick = { if (tab == 2) showGoal = true else { editing = null; showTransaction = true } },
@@ -211,13 +225,14 @@ fun FinanceApp() {
             when (tab) {
                 0 -> HomeScreen(balance, transactions, money, Modifier.padding(padding)) { t -> editing = t; showTransaction = true }
                 1 -> TransactionsScreen(transactions, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) })
-                2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), onAddMoney = { goal, amount ->
-                    val actual = amount.coerceAtMost((goal.target - goal.saved).coerceAtLeast(0.0))
-                    if (actual > 0) saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, actual, System.currentTimeMillis()))
-                    saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = (it.saved + amount).coerceAtMost(it.target)) else it })
+                2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), onMoveMoney = { goal, amount, withdrawal ->
+                    if (amount > 0.0 && (!withdrawal || amount <= goal.saved)) {
+                        saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal))
+                        saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = (it.saved + if (withdrawal) -amount else amount).coerceAtLeast(0.0)) else it })
+                    }
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) })
                 3 -> ReportsScreen(transactions, goals, deposits, money, Modifier.padding(padding))
-                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
+                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } })
             }
         }
 
@@ -314,9 +329,10 @@ fun TransactionsScreen(items: List<Transaction>, money: NumberFormat, modifier: 
 }
 
 @Composable
-fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier, onAddMoney: (Goal, Double) -> Unit, onDelete: (Goal) -> Unit) {
+fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier, onMoveMoney: (Goal, Double, Boolean) -> Unit, onDelete: (Goal) -> Unit) {
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
+    var withdrawal by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Goal?>(null) }
     var historyTarget by remember { mutableStateOf<Goal?>(null) }
     Column(modifier.fillMaxSize().padding(16.dp)) {
@@ -334,9 +350,10 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                         }
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                        Text(((goal.saved / goal.target) * 100).toInt().coerceIn(0, 100).toString() + "% concluído", color = Accent, fontSize = 12.sp)
+                        Text(if (goal.saved >= goal.target) "100% concluído • excedente: ${money.format(goal.saved - goal.target)}" else "${((goal.saved / goal.target) * 100).toInt().coerceAtLeast(0)}% concluído", color = Accent, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { selected = goal; amount = "" }) { Text("Adicionar valor") }
+                            TextButton(onClick = { selected = goal; amount = ""; withdrawal = false }) { Text("Adicionar valor") }
+                            TextButton(onClick = { selected = goal; amount = ""; withdrawal = true }) { Text("Retirar valor") }
                             TextButton(onClick = { historyTarget = goal }) { Text("Histórico") }
                         }
                     }
@@ -345,9 +362,13 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
         }
     }
     selected?.let { goal ->
-        AlertDialog(onDismissRequest = { selected = null }, title = { Text("Adicionar à meta") },
-            text = { OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { parseMoney(amount)?.let { onAddMoney(goal, it); selected = null } }) { Text("Adicionar") } },
+        AlertDialog(onDismissRequest = { selected = null }, title = { Text(if (withdrawal) "Retirar da meta" else "Adicionar à meta") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true, isError = !isMoneyInputValid(amount) || (withdrawal && (parseMoney(amount) ?: 0.0) > goal.saved), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                else if (withdrawal && (parseMoney(amount) ?: 0.0) > goal.saved) Text("O valor não pode ser maior que o total guardado.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            } },
+            confirmButton = { TextButton(onClick = { parseMoney(amount)?.let { if (!withdrawal || it <= goal.saved) { onMoveMoney(goal, it, withdrawal); selected = null } } }) { Text(if (withdrawal) "Retirar" else "Adicionar") } },
             dismissButton = { TextButton(onClick = { selected = null }) { Text("Cancelar") } })
     }
     historyTarget?.let { goal ->
@@ -356,8 +377,8 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
             text = { if (history.isEmpty()) Text("Ainda não há depósitos nesta meta.") else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(history, key = { it.id }) { deposit ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(deposit.date)), color = Color.Gray)
-                        Text("+${money.format(deposit.amount)}", color = Green, fontWeight = FontWeight.Bold)
+                        Text(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(deposit.date)), color = Color.Gray)
+                        Text((if (deposit.isWithdrawal) "−" else "+") + money.format(deposit.amount), color = if (deposit.isWithdrawal) Red else Green, fontWeight = FontWeight.Bold)
                     }
                 }
             } },
@@ -402,7 +423,7 @@ fun SummaryCard(title: String, value: String, color: Color) {
 }
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentChange: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
+fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentChange: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
@@ -426,7 +447,12 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
                         FilterChip(selected = accentName == option, onClick = { onAccentChange(option) }, label = { Text(option) })
                     }
                 }
-                Text("Tema escuro", color = Color.LightGray, fontSize = 12.sp)
+                Text("Tema do aplicativo", color = Color.LightGray, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Sistema", "Claro", "Escuro").forEach { option ->
+                        FilterChip(selected = themeMode == option, onClick = { onThemeChange(option) }, label = { Text(option) })
+                    }
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -446,14 +472,15 @@ fun SettingsRow(title: String, subtitle: String) {
 fun TransactionDialog(existing: Transaction?, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "Geral") }
-    var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.toString() ?: "") }
+    var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.let { moneyInput(it) } ?: "") }
     var income by remember(existing?.id) { mutableStateOf(existing?.income ?: false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição") }, singleLine = true)
                 OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true)
+                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos. Caracteres especiais não são permitidos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(!income, { income = false }, label = { Text("Despesa") })
                     Spacer(Modifier.width(8.dp))
@@ -477,7 +504,8 @@ fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Nome da meta") }, singleLine = true)
-                OutlinedTextField(target, { target = it }, label = { Text("Valor desejado (R$)") }, singleLine = true)
+                OutlinedTextField(target, { target = it }, label = { Text("Valor desejado (R$)") }, singleLine = true, isError = !isMoneyInputValid(target), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos. Caracteres especiais não são permitidos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 OutlinedTextField(emoji, { emoji = it }, label = { Text("Emoji da meta") }, singleLine = true)
                 Text("Exemplos: 🏍️ 🏠 ✈️ 🎮 💻 ❤️", color = Color.Gray, fontSize = 12.sp)
             }
