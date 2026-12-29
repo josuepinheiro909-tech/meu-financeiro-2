@@ -38,6 +38,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -219,13 +220,11 @@ fun FinanceApp() {
     val backgroundName = prefs[BACKGROUND_KEY] ?: "Padrão"
     val backgroundImageUri = prefs[BACKGROUND_IMAGE_KEY]
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
-    val accentColor = when (accentName) { "Azul" -> Color(0xFF64B5F6); "Verde" -> Color(0xFF65D6A1); "Laranja" -> Color(0xFFFFB74D); else -> Accent }
+    val accentColor = when (accentName) { "Preto" -> Color.Black; "Azul" -> Color(0xFF1976D2); else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Accent) }
     val appBackground = when (backgroundName) {
-        "Grafite" -> if (useDark) Color(0xFF08090C) else Color(0xFFF1F1F3)
-        "Azul" -> if (useDark) Color(0xFF101A2B) else Color(0xFFEEF4FA)
-        "Verde" -> if (useDark) Color(0xFF101F1A) else Color(0xFFEEF6F0)
-        "Areia" -> if (useDark) Color(0xFF211D17) else Color(0xFFF7F2E9)
-        else -> if (useDark) Bg else Color(0xFFF5F5F7)
+        "Preto" -> if (useDark) Color(0xFF000000) else Color(0xFFF2F2F2)
+        "Azul" -> if (useDark) Color(0xFF102A50) else Color(0xFFEAF2FC)
+        else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(if (useDark) Bg else Color(0xFFF5F5F7))
     }
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var tab by remember { mutableIntStateOf(0) }
@@ -320,7 +319,7 @@ fun FinanceApp() {
         ) { padding ->
             Box(Modifier.fillMaxSize()) {
                 if (backgroundImageUri != null) {
-                    AsyncImage(model = Uri.parse(backgroundImageUri), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    AsyncImage(model = java.io.File(backgroundImageUri), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(appBackground.copy(alpha = 0.62f)))
                 }
                 when (tab) {
@@ -842,12 +841,26 @@ fun SettingsScreen(
     onBackgroundImageChange: (String?) -> Unit
 ) {
     val context = LocalContext.current
-    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    var paletteTarget by remember { mutableStateOf<String?>(null) }
+    val palette = listOf(
+        0xFF000000,0xFF212121,0xFF424242,0xFF757575,0xFFBDBDBD,0xFFFFFFFF,
+        0xFFB71C1C,0xFFE53935,0xFFFF8A80,0xFFE65100,0xFFFF9800,0xFFFFCC80,
+        0xFFF9A825,0xFFFFEB3B,0xFF827717,0xFF8BC34A,0xFF2E7D32,0xFF00C853,
+        0xFF004D40,0xFF009688,0xFF00BCD4,0xFF01579B,0xFF1976D2,0xFF64B5F6,
+        0xFF0D47A1,0xFF311B92,0xFF673AB7,0xFF9C27B0,0xFFE1BEE7,0xFF880E4F,
+        0xFF795548,0xFFBCAAA4,0xFFFFC0CB,0xFF607D8B,0xFF90A4AE,0xFFCFD8DC
+    ).map { Color(it) }
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
-                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) { }
-            onBackgroundImageChange(uri.toString())
+                val file = java.io.File(context.filesDir, "background_photo")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (file.exists() && file.length() > 0L) onBackgroundImageChange(file.absolutePath)
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(context, "Não foi possível usar essa foto.", android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
@@ -856,7 +869,7 @@ fun SettingsScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Backup e restauração", fontWeight = FontWeight.Bold)
-                Text("Salve seus lançamentos, metas e histórico em um arquivo JSON. Guarde uma cópia fora do aparelho.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text("Os arquivos ficam organizados na pasta Meu Financeiro.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onExport) { Text("Salvar backup") }
                     OutlinedButton(onClick = onImport) { Text("Restaurar") }
@@ -867,25 +880,21 @@ fun SettingsScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aparência", fontWeight = FontWeight.Bold)
-                Text("Personalize as cores do aplicativo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                val accentPalette = listOf("Roxo" to Color(0xFF8B80F9), "Azul" to Color(0xFF64B5F6), "Verde" to Color(0xFF65D6A1), "Laranja" to Color(0xFFFFB74D))
-                accentPalette.chunked(2).forEach { line ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        line.forEach { (name, color) ->
-                            FilterChip(selected = accentName == name, onClick = { onAccentChange(name) }, label = { Text(name) }, leadingIcon = { Box(Modifier.size(18.dp).background(color, CircleShape)) })
-                        }
+                Text("Cor principal", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Preto" to Color.Black, "Azul" to Color(0xFF1976D2)).forEach { (name,color) ->
+                        FilterChip(selected = accentName == name, onClick = { onAccentChange(name) }, label = { Text(name) }, leadingIcon = { Box(Modifier.size(17.dp).background(color, CircleShape)) })
                     }
+                    FilterChip(selected = accentName.startsWith("#"), onClick = { paletteTarget = "accent" }, label = { Text("Outras") })
                 }
-                Text("Cor do fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                val backgroundPalette = listOf("Padrão" to Color(0xFF303238), "Grafite" to Color(0xFF08090C), "Azul" to Color(0xFF19365C), "Verde" to Color(0xFF1C4935), "Areia" to Color(0xFF8B7657))
-                backgroundPalette.chunked(2).forEach { line ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        line.forEach { (name, color) ->
-                            FilterChip(selected = backgroundName == name, onClick = { onBackgroundChange(name) }, label = { Text(name) }, leadingIcon = { Box(Modifier.size(18.dp).background(color, CircleShape)) })
-                        }
+                Text("Cor de fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Preto" to Color.Black, "Azul" to Color(0xFF102A50)).forEach { (name,color) ->
+                        FilterChip(selected = backgroundName == name, onClick = { onBackgroundChange(name) }, label = { Text(name) }, leadingIcon = { Box(Modifier.size(17.dp).background(color, CircleShape)) })
                     }
+                    FilterChip(selected = backgroundName.startsWith("#"), onClick = { paletteTarget = "background" }, label = { Text("Outras") })
                 }
-                OutlinedButton(onClick = { galleryPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (backgroundImageUri == null) "Escolher foto da galeria" else "Trocar foto do fundo")
                 }
                 if (backgroundImageUri != null) TextButton(onClick = { onBackgroundImageChange(null) }) { Text("Remover foto e usar cor") }
@@ -898,8 +907,27 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        SettingsRow("Segurança", "O bloqueio por PIN e biometria ainda não está disponível. Não considere o app protegido por senha.")
+        SettingsRow("Segurança", "O bloqueio por PIN e biometria ainda não está disponível.")
         SettingsRow("Armazenamento", "Os dados ficam salvos neste aparelho. O backup na nuvem ainda não está disponível.")
+    }
+    if (paletteTarget != null) {
+        AlertDialog(onDismissRequest = { paletteTarget = null }, title = { Text("Escolha uma cor") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    palette.chunked(6).forEach { line ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            line.forEach { color ->
+                                Box(Modifier.size(34.dp).background(color, CircleShape).clickable {
+                                    val hex = String.format(Locale.US, "#%08X", color.toArgb())
+                                    if (paletteTarget == "accent") onAccentChange(hex) else onBackgroundChange(hex)
+                                    paletteTarget = null
+                                }.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { paletteTarget = null }) { Text("Fechar") } })
     }
 }
 
