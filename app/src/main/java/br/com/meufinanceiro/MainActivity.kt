@@ -571,7 +571,6 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Minhas metas", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { goalsExpanded = !goalsExpanded }) { Text(if (goalsExpanded) "Recolher ⌃" else "Abrir ⌄") }
         }
         if (goalsExpanded) {
         Spacer(Modifier.height(8.dp))
@@ -579,6 +578,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             listOf("D" to "Dia", "S" to "Semana", "M" to "Mês").forEach { (key, label) ->
                 FilterChip(selected = goalCalculation == key, onClick = { goalCalculation = key }, label = { Text(label) })
             }
+            TextButton(onClick = { goalsExpanded = !goalsExpanded }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) { Text(if (goalsExpanded) "⌃" else "⌄", fontSize = 18.sp) }
         }
         if (goals.isEmpty()) Text("Suas metas aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         goals.forEach { goal ->
