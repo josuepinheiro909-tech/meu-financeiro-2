@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -237,7 +238,7 @@ fun FinanceApp() {
         }
 
         if (showTransaction) {
-            TransactionDialog(editing, onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income ->
+            TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income ->
                 val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title, category, amount, income, editing?.date ?: System.currentTimeMillis())
                 saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
                 showTransaction = false; editing = null
@@ -365,7 +366,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     selected?.let { goal ->
         AlertDialog(onDismissRequest = { selected = null; confirmNegativeWithdrawal = null }, title = { Text(if (withdrawal) "Retirar da meta" else "Adicionar à meta") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
@@ -489,17 +490,25 @@ fun SettingsRow(title: String, subtitle: String) {
 }
 
 @Composable
-fun TransactionDialog(existing: Transaction?, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean) -> Unit) {
+fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
-    var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "Geral") }
+    var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.let { moneyInput(it) } ?: "") }
     var income by remember(existing?.id) { mutableStateOf(existing?.income ?: false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição") }, singleLine = true)
-                OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, placeholder = { Text("Geral") }, singleLine = true)
+                if (suggestedCategories.isNotEmpty()) {
+                    Text("Categorias usadas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        suggestedCategories.forEach { suggestion ->
+                            FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion) })
+                        }
+                    }
+                }
+                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos. Caracteres especiais não são permitidos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(!income, { income = false }, label = { Text("Despesa") })
@@ -524,7 +533,7 @@ fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Nome da meta") }, singleLine = true)
-                OutlinedTextField(target, { target = it }, label = { Text("Valor desejado (R$)") }, singleLine = true, isError = !isMoneyInputValid(target), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(target, { target = it }, label = { Text("Valor desejado (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(target), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos. Caracteres especiais não são permitidos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 OutlinedTextField(emoji, { emoji = it }, label = { Text("Emoji da meta") }, singleLine = true)
                 Text("Exemplos: 🏍️ 🏠 ✈️ 🎮 💻 ❤️", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
