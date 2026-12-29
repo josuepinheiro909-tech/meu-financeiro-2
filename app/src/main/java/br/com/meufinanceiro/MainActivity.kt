@@ -415,7 +415,7 @@ fun FinanceApp() {
             Box(Modifier.fillMaxSize()) {
                 if (backgroundImageUri != null) {
                     AsyncImage(model = java.io.File(backgroundImageUri), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    Box(Modifier.fillMaxSize().background(appBackground.copy(alpha = 0.62f)))
+                    Box(Modifier.fillMaxSize().background(appBackground))
                 }
                 when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
