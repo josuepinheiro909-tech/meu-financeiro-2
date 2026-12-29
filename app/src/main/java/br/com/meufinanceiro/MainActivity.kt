@@ -76,15 +76,20 @@ private fun financialColor(value: Double): Color = when {
     else -> Color.Gray
 }
 
+private fun centsInput(raw: String): String {
+    val digits = raw.filter { it.isDigit() }.take(12)
+    if (digits.isEmpty()) return ""
+    val cents = digits.toLongOrNull() ?: 0L
+    return String.format(Locale.US, "%.2f", cents / 100.0).replace(".", ",")
+}
+
 private fun isMoneyInputValid(raw: String): Boolean =
-    raw.isBlank() || raw.matches(Regex("^\\d+(?:[,.]\\d{0,2})?$")) ||
-        raw.matches(Regex("^\\d{1,3}(?:\\.\\d{3})+(?:,\\d{0,2})?$"))
+    raw.isBlank() || raw.matches(Regex("^\\d+(?:,\\d{0,2})?$"))
 
 private fun parseMoney(raw: String): Double? {
-    val value = raw.trim().replace("R$", "").replace(" ", "")
-    if (value.isEmpty() || !isMoneyInputValid(value)) return null
-    val normalized = if (value.contains(",")) value.replace(".", "").replace(",", ".") else value
-    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val value = raw.trim().replace("R$", "").replace(" ", "").replace(".", "").replace(",", ".")
+    if (value.isEmpty() || !value.matches(Regex("^\\d+(?:\\.\\d{0,2})?$"))) return null
+    return value.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
 }
 
 private fun moneyInput(value: Double): String =
@@ -648,7 +653,7 @@ fun GoalsScreen(
         AlertDialog(onDismissRequest = { showMoneyDialog = false; confirmNegativeWithdrawal = null },
             title = { Text(if (withdrawal) "Retirar" else "Adicionar") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
@@ -732,7 +737,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         "Dias" -> {
             val month = anchorCal.get(java.util.Calendar.MONTH); val year = anchorCal.get(java.util.Calendar.YEAR)
             val lastDay = anchorCal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
-            (anchorCal.get(java.util.Calendar.DAY_OF_MONTH)..lastDay).map { day ->
+            (1..lastDay).map { day ->
                 val c = java.util.Calendar.getInstance().apply { set(year,month,day,0,0,0); set(java.util.Calendar.MILLISECOND,0) }
                 val start = c.timeInMillis; c.add(java.util.Calendar.DAY_OF_YEAR,1)
                 day.toString() to bucket(start,c.timeInMillis)
@@ -924,7 +929,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     suggestedCategories.forEach { suggestion -> FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion) }) }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' } }, label = { Text("Valor (R$)") }, placeholder = { Text("Ex.: 150 ou 150,50") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("Ex.: 150 ou 150,50") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Digite apenas o valor. A vírgula é opcional.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = income, onClick = { income = true }, label = { Text("Entrada", color = Green) }, modifier = Modifier.weight(1f))
@@ -973,7 +978,7 @@ fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, 
                     FilterChip(selected = emoji == option, onClick = { emoji = option }, label = { Text(option) })
                 }
             }
-            OutlinedTextField(target,{target=it},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+            OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
             if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
             Text("Prazo da meta", fontWeight = FontWeight.SemiBold)
             OutlinedButton(onClick = {
