@@ -542,19 +542,26 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
             c.timeInMillis
         }
     }
-    val values = buckets.map { startTime ->
-        val startCal = java.util.Calendar.getInstance().apply { timeInMillis = startTime }
-        val endCal = startCal.clone() as java.util.Calendar
-        when (period) {
-            "Semanal" -> endCal.add(java.util.Calendar.WEEK_OF_YEAR, 1)
-            "Mensal" -> endCal.add(java.util.Calendar.MONTH, 1)
-            else -> endCal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+    val chartPoints: List<Pair<Long, Double>> = if (period == "Diário") {
+        val todayItems = items.filter { it.date >= dayStart && it.date <= now }.sortedBy { it.date }
+        var running = items.filter { it.date < dayStart }.sumOf { if (it.income) it.amount else -it.amount }
+        listOf(dayStart to running) + todayItems.map { t ->
+            running += if (t.income) t.amount else -t.amount
+            t.date to running
         }
-        items.filter { it.date >= startTime && it.date < endCal.timeInMillis }
-            .sumOf { if (it.income) it.amount else -it.amount }
+    } else {
+        var running = items.filter { it.date < (buckets.firstOrNull() ?: now) }.sumOf { if (it.income) it.amount else -it.amount }
+        buckets.map { startTime ->
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = startTime }
+            val end = (c.clone() as java.util.Calendar).apply {
+                if (period == "Semanal") add(java.util.Calendar.WEEK_OF_YEAR, 1) else add(java.util.Calendar.MONTH, 1)
+            }.timeInMillis
+            running += items.filter { it.date >= startTime && it.date < end }.sumOf { if (it.income) it.amount else -it.amount }
+            end - 1L to running
+        }
     }
-    val labels = buckets.map { time ->
-        SimpleDateFormat(when (period) { "Semanal" -> "dd/MM"; "Mensal" -> "MMM"; else -> "dd/MM" }, Locale("pt", "BR")).format(Date(time))
+    val labels = chartPoints.map { (time, _) ->
+        SimpleDateFormat(if (period == "Diário") "HH:mm" else if (period == "Semanal") "dd/MM" else "MMM", Locale("pt", "BR")).format(Date(time))
     }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -567,28 +574,48 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text("Saldo líquido por período", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Canvas(Modifier.fillMaxWidth().height(150.dp)) {
-                    if (values.isNotEmpty()) {
-                        val maxAbs = (values.maxOfOrNull { kotlin.math.abs(it) } ?: 0.0).coerceAtLeast(1.0).toFloat()
-                        val mid = size.height / 2f
-                        drawLine(Color.Gray.copy(alpha = 0.5f), Offset(0f, mid), Offset(size.width, mid), strokeWidth = 1.dp.toPx())
-                        val points = values.mapIndexed { index, value ->
-                            Offset(if (values.size == 1) size.width / 2f else index * size.width / (values.size - 1), mid - (value.toFloat() / maxAbs) * (size.height * 0.42f))
+                Text(if (period == "Diário") "Saldo acumulado ao longo do dia" else "Saldo acumulado no período", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+                    if (chartPoints.isNotEmpty()) {
+                        val ys = chartPoints.map { it.second.toFloat() }
+                        val low = ys.minOrNull() ?: 0f
+                        val high = ys.maxOrNull() ?: 0f
+                        val range = (high - low).coerceAtLeast(1f)
+                        val pad = 12.dp.toPx()
+                        val plotHeight = size.height - pad * 2
+                        val points = chartPoints.mapIndexed { index, pair ->
+                            val x = if (chartPoints.size == 1) size.width / 2f else index * size.width / (chartPoints.size - 1)
+                            val y = size.height - pad - ((pair.second.toFloat() - low) / range) * plotHeight
+                            Offset(x, y)
+                        }
+                        if (low <= 0f && high >= 0f) {
+                            val zeroY = size.height - pad - ((0f - low) / range) * plotHeight
+                            drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, zeroY), Offset(size.width, zeroY), strokeWidth = 1.dp.toPx())
                         }
                         for (index in 0 until points.size - 1) {
-                            drawLine(if (values[index + 1] >= values[index]) Green else Red, points[index], points[index + 1], strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                            val up = chartPoints[index + 1].second >= chartPoints[index].second
+                            drawLine(if (up) Green else Red, points[index], points[index + 1], strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                         }
                         points.forEachIndexed { index, point ->
-                            drawCircle(if (values[index] >= 0) Green else Red, radius = 4.dp.toPx(), center = point)
+                            drawCircle(if (chartPoints[index].second >= 0) Green else Red, radius = 3.5.dp.toPx(), center = point)
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    labels.forEach { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (labels.size <= 8) labels.forEach { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    else listOf(labels.first(), labels[labels.size / 2], labels.last()).forEach { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("Verde: evolução para cima • Vermelho: queda", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (period == "Diário") {
+                    val todayMovements = items.filter { it.date >= dayStart && it.date <= now }.sortedBy { it.date }
+                    if (todayMovements.isEmpty()) Text("Nenhuma movimentação hoje. Os horários aparecerão aqui quando houver lançamentos.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else todayMovements.forEach { t ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(t.date)) + " • " + t.title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text((if (t.income) "+" else "−") + money.format(t.amount), fontSize = 11.sp, color = if (t.income) Green else Red)
+                        }
+                    }
+                } else Text("Verde: saldo aumentou • Vermelho: saldo diminuiu", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Spacer(Modifier.height(14.dp))
