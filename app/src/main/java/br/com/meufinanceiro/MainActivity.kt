@@ -300,7 +300,8 @@ fun FinanceApp() {
                         saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal))
                         saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
                     }
-                }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) })
+                }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) },
+                    onSetDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) })
                 3 -> ReportsScreen(transactions, goals, deposits, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } })
             }
@@ -451,7 +452,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
 }
 
 @Composable
-fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier, onMoveMoney: (Goal, Double, Boolean) -> Unit, onDelete: (Goal) -> Unit) {
+fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier, onMoveMoney: (Goal, Double, Boolean) -> Unit, onDelete: (Goal) -> Unit, onSetDeadline: (Goal, Long) -> Unit) {
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
     var withdrawal by remember { mutableStateOf(false) }
@@ -459,6 +460,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     var showDeletePicker by remember { mutableStateOf(false) }
     var historyTarget by remember { mutableStateOf<Goal?>(null) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
+    val context = LocalContext.current
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -494,6 +496,14 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                             TextButton(onClick = { selected = goal; amount = ""; withdrawal = false }) { Text("Adicionar valor") }
                             TextButton(onClick = { selected = goal; amount = ""; withdrawal = true }) { Text("Retirar valor") }
                             TextButton(onClick = { historyTarget = goal }) { Text("Histórico") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = {
+                                val c = java.util.Calendar.getInstance().apply { timeInMillis = if (goal.deadline > 0L) goal.deadline else System.currentTimeMillis() }
+                                DatePickerDialog(context, { _, year, month, day -> c.set(year, month, day, 23, 59, 59); onSetDeadline(goal, c.timeInMillis) },
+                                    c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                            }) { Text(if (goal.deadline > 0L) "Alterar prazo" else "Definir prazo") }
+                            if (goal.deadline > 0L) TextButton(onClick = { onSetDeadline(goal, 0L) }) { Text("Remover prazo") }
                         }
                     }
                 }
