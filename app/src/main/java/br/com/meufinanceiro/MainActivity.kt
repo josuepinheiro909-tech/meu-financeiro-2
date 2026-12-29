@@ -53,6 +53,13 @@ private val Accent = Color(0xFF8B80F9)
 private val Green = Color(0xFF65D6A1)
 private val Red = Color(0xFFFF7777)
 
+private fun parseMoney(raw: String): Double? {
+    val value = raw.trim().replace("R$", "").replace(" ", "")
+    if (value.isEmpty()) return null
+    val normalized = if (value.contains(",")) value.replace(".", "").replace(",", ".") else value
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+}
+
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String)
 data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long)
@@ -154,14 +161,30 @@ fun FinanceApp() {
             try {
                 val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 val root = JSONObject(raw)
-                val newTransactions = decodeTransactions(root.optJSONArray("transactions")?.toString())
-                val newGoals = decodeGoals(root.optJSONArray("goals")?.toString())
+                val transactionsArray = root.optJSONArray("transactions")
+                    ?: throw IllegalArgumentException("Backup sem lançamentos.")
+                val goalsArray = root.optJSONArray("goals")
+                    ?: throw IllegalArgumentException("Backup sem metas.")
+                val newTransactions = decodeTransactions(transactionsArray.toString())
+                val newGoals = decodeGoals(goalsArray.toString())
                 val newDeposits = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
-                saveTransactions(newTransactions); saveGoals(newGoals); saveDeposits(newDeposits)
-                root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }?.let { name ->
-                    scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } }
+                require(newTransactions.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 }) { "Lançamento inválido." }
+                require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() && it.saved >= 0.0 }) { "Meta inválida." }
+                require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { goal -> goal.id == it.goalId } }) { "Histórico inválido." }
+                val restoredAccent = root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }
+                scope.launch {
+                    try {
+                        context.financeDataStore.edit { preferences ->
+                            preferences[TRANSACTIONS_KEY] = encodeTransactions(newTransactions)
+                            preferences[GOALS_KEY] = encodeGoals(newGoals)
+                            preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(newDeposits)
+                            if (restoredAccent != null) preferences[ACCENT_KEY] = restoredAccent
+                        }
+                        Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Falha ao restaurar o backup.", Toast.LENGTH_LONG).show()
+                    }
                 }
-                Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
             } catch (_: Exception) { Toast.makeText(context, "Arquivo de backup inválido.", Toast.LENGTH_LONG).show() }
         }
     }
@@ -324,7 +347,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     selected?.let { goal ->
         AlertDialog(onDismissRequest = { selected = null }, title = { Text("Adicionar à meta") },
             text = { OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { amount.replace(",", ".").toDoubleOrNull()?.takeIf { it > 0 }?.let { onAddMoney(goal, it); selected = null } }) { Text("Adicionar") } },
+            confirmButton = { TextButton(onClick = { parseMoney(amount)?.let { onAddMoney(goal, it); selected = null } }) { Text("Adicionar") } },
             dismissButton = { TextButton(onClick = { selected = null }) { Text("Cancelar") } })
     }
     historyTarget?.let { goal ->
@@ -439,8 +462,8 @@ fun TransactionDialog(existing: Transaction?, onDismiss: () -> Unit, onSave: (St
             }
         },
         confirmButton = { TextButton(onClick = {
-            val value = amount.replace(",", ".").toDoubleOrNull()
-            if (title.isNotBlank() && value != null && value > 0) onSave(title.trim(), category.trim().ifBlank { "Geral" }, value, income)
+            val value = parseMoney(amount)
+            if (title.isNotBlank() && value != null) onSave(title.trim(), category.trim().ifBlank { "Geral" }, value, income)
         }) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
@@ -460,8 +483,8 @@ fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) 
             }
         },
         confirmButton = { TextButton(onClick = {
-            val value = target.replace(",", ".").toDoubleOrNull()
-            if (title.isNotBlank() && value != null && value > 0) onSave(title.trim(), value, emoji.ifBlank { "🎯" })
+            val value = parseMoney(target)
+            if (title.isNotBlank() && value != null) onSave(title.trim(), value, emoji.ifBlank { "🎯" })
         }) { Text("Criar meta") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
