@@ -1036,7 +1036,7 @@ fun GoalsScreen(
                 }
                 if (!isMoneyInputValid(amount)) Text("Digite somente números.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { TextButton(enabled = parseMoney(amount) != null, onClick = {
                 parseMoney(amount)?.let { value ->
                     if (withdrawal && goal.saved - value < 0.0) confirmNegativeWithdrawal = value
                     else { onMoveMoney(goal, value, withdrawal, movementTitle.ifBlank { if (withdrawal) "Retirada" else "Adição" }); showMoneyDialog = false }
@@ -1065,7 +1065,7 @@ fun GoalsScreen(
                     DatePickerDialog(context, { _, y, m, d -> deadlineText = String.format(Locale("pt","BR"), "%02d/%02d/%04d", d,m+1,y); invalidDeadline = false }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
                 }, modifier = Modifier.fillMaxWidth()) { Text(if (deadlineText.isBlank()) "Escolher data no calendário" else deadlineText) }
              } },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { TextButton(enabled = deadlineText.isNotBlank(), onClick = {
                 try {
                     val parser = SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).apply { isLenient = false }
                     val parsed = parser.parse(deadlineText)
@@ -1637,7 +1637,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                 }
             }
         },
-        confirmButton = { TextButton(enabled = parseMoney(amount) != null && (!goalMode || (existing == null && goals.any { it.id == selectedGoalId })), onClick = {
+        confirmButton = { TextButton(enabled = parseMoney(amount) != null && (goalMode && existing == null && goals.any { it.id == selectedGoalId } || !goalMode && category.isNotBlank()), onClick = {
             val value = parseMoney(amount)
             if (value != null) {
                 if (goalMode && existing == null) goals.firstOrNull { it.id == selectedGoalId }?.let { goal -> onMoveGoal(goal, value, goalWithdrawal, title.trim().ifBlank { if (goalWithdrawal) "Retirada" else "Adição" }) }
@@ -1731,7 +1731,7 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
                 if (deadline > 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
             }
         } },
-        confirmButton={ TextButton(onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,group.trim()) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
+        confirmButton={ TextButton(enabled = title.isNotBlank() && parseMoney(target) != null, onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,group.trim()) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
         dismissButton={ TextButton(onClick=onDismiss) { Text("Cancelar") } })
 }
 
