@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,6 +58,7 @@ private val GOALS_KEY = stringPreferencesKey("goals")
 private val GOAL_DEPOSITS_KEY = stringPreferencesKey("goal_deposits")
 private val ACCENT_KEY = stringPreferencesKey("accent_color")
 private val THEME_KEY = stringPreferencesKey("theme_mode")
+private val BACKGROUND_KEY = stringPreferencesKey("background_color")
 private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
@@ -204,8 +206,16 @@ fun FinanceApp() {
     }
     val accentName = prefs[ACCENT_KEY] ?: "Roxo"
     val themeMode = prefs[THEME_KEY] ?: "Sistema"
+    val backgroundName = prefs[BACKGROUND_KEY] ?: "Padrão"
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
     val accentColor = when (accentName) { "Azul" -> Color(0xFF64B5F6); "Verde" -> Color(0xFF65D6A1); "Laranja" -> Color(0xFFFFB74D); else -> Accent }
+    val appBackground = when (backgroundName) {
+        "Preto" -> if (useDark) Color(0xFF08090C) else Color(0xFFF1F1F3)
+        "Azul" -> if (useDark) Color(0xFF101A2B) else Color(0xFFEEF4FA)
+        "Verde" -> if (useDark) Color(0xFF101F1A) else Color(0xFFEEF6F0)
+        "Areia" -> if (useDark) Color(0xFF211D17) else Color(0xFFF7F2E9)
+        else -> if (useDark) Bg else Color(0xFFF5F5F7)
+    }
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var tab by remember { mutableIntStateOf(0) }
     var showTransaction by remember { mutableStateOf(false) }
@@ -232,7 +242,8 @@ fun FinanceApp() {
                     .put("goals", JSONArray(encodeGoals(goals)))
                     .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
                     .put("recurrences", JSONArray(encodeRecurrences(recurrences)))
-                    .put("accentColor", accentName)
+                     .put("accentColor", accentName)
+                    .put("backgroundColor", backgroundName)
                 val output = context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Não foi possível abrir o arquivo.")
                 output.use { it.write(root.toString(2).toByteArray()) }
                 Toast.makeText(context, "Backup salvo com sucesso.", Toast.LENGTH_LONG).show()
@@ -257,6 +268,7 @@ fun FinanceApp() {
                 require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { goal -> goal.id == it.goalId } }) { "Histórico inválido." }
                 require(newRecurrences.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 && it.frequency in listOf("Diário", "Semanal", "Mensal") }) { "Recorrência inválida." }
                 val restoredAccent = root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }
+                val restoredBackground = root.optString("backgroundColor").takeIf { it in listOf("Padrão", "Preto", "Azul", "Verde", "Areia") }
                 scope.launch {
                     try {
                         context.financeDataStore.edit { preferences ->
@@ -265,6 +277,7 @@ fun FinanceApp() {
                             preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(newDeposits)
                             preferences[RECURRENCES_KEY] = encodeRecurrences(newRecurrences)
                             if (restoredAccent != null) preferences[ACCENT_KEY] = restoredAccent
+                            if (restoredBackground != null) preferences[BACKGROUND_KEY] = restoredBackground
                         }
                         Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
                     } catch (_: Exception) {
@@ -275,7 +288,7 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = if (useDark) darkColorScheme(primary = accentColor, secondary = accentColor, background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White) else lightColorScheme(primary = accentColor, secondary = accentColor, background = Color(0xFFF5F5F7), surface = Color.White, onBackground = Color(0xFF171717), onSurface = Color(0xFF171717))) {
+    MaterialTheme(colorScheme = if (useDark) darkColorScheme(primary = accentColor, secondary = accentColor, background = appBackground, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White) else lightColorScheme(primary = accentColor, secondary = accentColor, background = appBackground, surface = Color.White, onBackground = Color(0xFF171717), onSurface = Color(0xFF171717))) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             floatingActionButton = {
@@ -305,7 +318,7 @@ fun FinanceApp() {
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) }, onDeleteMany = { selected -> val ids = selected.map { it.id }.toSet(); saveGoals(goals.filterNot { it.id in ids }); saveDeposits(deposits.filterNot { it.goalId in ids }) },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) })
                 3 -> ReportsScreen(transactions, goals, deposits, money, Modifier.padding(padding))
-                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } })
+                else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } })
             }
         }
 
@@ -533,6 +546,7 @@ fun GoalsScreen(
         }
     }
     val currentGoal = goals.firstOrNull { it.id == selectedGoalId }
+    BackHandler(enabled = currentGoal != null) { selectedGoalId = null }
     Column(modifier.fillMaxSize().padding(16.dp).then(if (currentGoal != null) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)) {
         if (currentGoal == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -687,15 +701,9 @@ fun GoalsScreen(
 fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier) {
     val income = items.filter { it.income }.sumOf { it.amount }
     val expenses = items.filter { !it.income }.sumOf { it.amount }
-    val goalEntries = deposits.filterNot { it.isWithdrawal }.sumOf { it.amount }
-    val goalExits = deposits.filter { it.isWithdrawal }.sumOf { it.amount }
-    val positiveGoals = goals.sumOf { it.saved.coerceAtLeast(0.0) }
-    val negativeGoals = goals.sumOf { it.saved.coerceAtMost(0.0) }
     val totalSaved = goals.sumOf { it.saved }
     val totalTarget = goals.sumOf { it.target }
-    val byCategory = (items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } } +
-        deposits.filter { it.isWithdrawal }.groupBy { d -> "Retirada: " + (goals.firstOrNull { it.id == d.goalId }?.title ?: "Meta") }.mapValues { e -> e.value.sumOf { it.amount } })
-        .toList().sortedByDescending { it.second }
+    val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
     val now = System.currentTimeMillis()
     val firstTransaction = items.minOfOrNull { it.date }
     var period by remember { mutableStateOf("Horas") }
@@ -790,16 +798,11 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
         Spacer(Modifier.height(8.dp))
         Text("Metas",fontSize=19.sp,fontWeight=FontWeight.Bold)
         SummaryCard("Metas criadas",goals.size.toString(),Accent)
-        SummaryCard("Entradas das metas",money.format(goalEntries),Green)
-        SummaryCard("Saídas das metas",money.format(goalExits),Red)
         SummaryCard("Guardar por dia",money.format(requiredPerDay),Accent)
         SummaryCard("Guardar por semana",money.format(requiredPerWeek),Accent)
         SummaryCard("Guardar por mês",money.format(requiredPerMonth),Accent)
-        SummaryCard("Total positivo das metas",money.format(positiveGoals),Green)
-        SummaryCard("Total negativo das metas",money.format(negativeGoals),Red)
         SummaryCard("Total das metas",money.format(totalTarget),Accent)
         SummaryCard("Total acumulado das metas",money.format(totalSaved),financialColor(totalSaved))
-        SummaryCard("Lançamentos das metas",deposits.size.toString(),Accent)
         Spacer(Modifier.height(8.dp))
         Text("Despesas por categoria",fontSize=19.sp,fontWeight=FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -816,7 +819,7 @@ fun SummaryCard(title: String, value: String, color: Color) {
 }
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentChange: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
+fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentChange: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, backgroundName: String, onBackgroundChange: (String) -> Unit) {
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
@@ -838,6 +841,12 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Roxo", "Azul", "Verde", "Laranja").forEach { option ->
                         FilterChip(selected = accentName == option, onClick = { onAccentChange(option) }, label = { Text(option) })
+                    }
+                }
+                Text("Cor do fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Padrão", "Preto", "Azul", "Verde", "Areia").forEach { option ->
+                        FilterChip(selected = backgroundName == option, onClick = { onBackgroundChange(option) }, label = { Text(option) })
                     }
                 }
                 Text("Tema do aplicativo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
