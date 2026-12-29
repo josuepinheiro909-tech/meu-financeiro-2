@@ -303,7 +303,7 @@ fun FinanceApp() {
         Scaffold(
             containerColor = if (backgroundImageUri == null) MaterialTheme.colorScheme.background else Color.Transparent,
             floatingActionButton = {
-                if (tab == 0 || tab == 1 || tab == 2) FloatingActionButton(
+                if (tab == 0 || tab == 1) FloatingActionButton(
                     onClick = { if (tab == 2) showGoal = true else { editing = null; showTransaction = true } },
                     containerColor = accentColor
                 ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
@@ -332,7 +332,7 @@ fun FinanceApp() {
                         saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
                     }
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) }, onDeleteMany = { selected -> val ids = selected.map { it.id }.toSet(); saveGoals(goals.filterNot { it.id in ids }); saveDeposits(deposits.filterNot { it.goalId in ids }) },
-                    onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) })
+                    onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } })
                 }
@@ -537,7 +537,8 @@ fun GoalsScreen(
     onDelete: (Goal) -> Unit,
     onDeleteMany: (List<Goal>) -> Unit,
     onEditGoal: (Goal) -> Unit,
-    onChangeDeadline: (Goal, Long) -> Unit
+    onChangeDeadline: (Goal, Long) -> Unit,
+    onAddGoal: () -> Unit
 ) {
     var selectedGoalId by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Goal?>(null) }
@@ -569,6 +570,7 @@ fun GoalsScreen(
                 TextButton(onClick = { selectingGoals = !selectingGoals; selectedGoalIds = emptySet() }) { Text(if (selectingGoals) "Cancelar" else "Selecionar") }
             }
             if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = { confirmBulkGoalDelete = true }) { Text("Excluir (${selectedGoalIds.size})", color = Red) } }
+            else Button(onClick = onAddGoal, modifier = Modifier.fillMaxWidth()) { Text("＋ Adicionar meta") }
             Spacer(Modifier.height(12.dp))
             if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -755,7 +757,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         }
         else -> {
             val year = anchorCal.get(java.util.Calendar.YEAR)
-            (0..16).map { offset ->
+            (0..11).map { offset ->
                 val c = java.util.Calendar.getInstance().apply { set(year,0,1,0,0,0); set(java.util.Calendar.MILLISECOND,0); add(java.util.Calendar.MONTH,offset) }
                 val start = c.timeInMillis; c.add(java.util.Calendar.MONTH,1)
                 SimpleDateFormat("MMM",Locale("pt","BR")).format(Date(start)).replaceFirstChar { it.uppercase() } to bucket(start,c.timeInMillis)
@@ -775,7 +777,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text(when(period) { "Horas" -> "Resultado por hora"; "Dias" -> "Resultado por dia até o fim do mês"; "Semanas" -> "Resultado nas quatro semanas do mês"; else -> "12 meses do ano e 5 meses seguintes" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(when(period) { "Horas" -> "Resultado por hora"; "Dias" -> "Resultado por dia até o fim do mês"; "Semanas" -> "Resultado nas quatro semanas do mês"; else -> "Todos os meses do ano" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Canvas(Modifier.fillMaxWidth().height(170.dp)) {
                     if (chart.isNotEmpty()) {
                         val ys=chart.map { it.second.toFloat() }; val low=minOf(0f,ys.minOrNull()?:0f); val high=maxOf(0f,ys.maxOrNull()?:0f); val range=(high-low).coerceAtLeast(1f)
