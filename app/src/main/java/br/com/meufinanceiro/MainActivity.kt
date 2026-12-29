@@ -722,11 +722,11 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             (firstHour..23).map { hour ->
                 val c = java.util.Calendar.getInstance().apply { timeInMillis = anchor; set(java.util.Calendar.HOUR_OF_DAY,hour); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0) }
                 val start = c.timeInMillis; c.add(java.util.Calendar.HOUR_OF_DAY,1)
-                String.format(Locale("pt","BR"), "%02d", hour) to bucket(start,c.timeInMillis)
+                String.format(Locale("pt","BR"), "%02dh", hour) to bucket(start,c.timeInMillis)
             } + run {
                 val c = java.util.Calendar.getInstance().apply { timeInMillis = anchor; add(java.util.Calendar.DAY_OF_YEAR,1); set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0) }
                 val start = c.timeInMillis; c.add(java.util.Calendar.HOUR_OF_DAY,1)
-                listOf("00" to bucket(start,c.timeInMillis))
+                listOf("00h" to bucket(start,c.timeInMillis))
             }
         }
         "Dias" -> {
@@ -745,7 +745,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 val c = java.util.Calendar.getInstance().apply { set(year,month,firstDay,0,0,0); set(java.util.Calendar.MILLISECOND,0) }
                 val start = c.timeInMillis
                 val end = if (week == 4) java.util.Calendar.getInstance().apply { set(year,month,1,0,0,0); set(java.util.Calendar.MILLISECOND,0); add(java.util.Calendar.MONTH,1) }.timeInMillis else (c.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH,7) }.timeInMillis
-                "Semana $week" to bucket(start,end)
+                "${week}ª semana" to bucket(start,end)
             }
         }
         else -> {
