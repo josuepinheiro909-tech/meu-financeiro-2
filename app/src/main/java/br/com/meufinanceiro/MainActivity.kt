@@ -266,13 +266,18 @@ fun FinanceApp() {
     var showBackupName by remember { mutableStateOf(false) }
     var backupName by remember { mutableStateOf("") }
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
-    val accentColor = when (accentName) { "Preto" -> Color(0xFF30343B); "Azul" -> Color(0xFF1976D2); else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF30343B)) }
     val appBackground = when (backgroundName) {
         "Preto" -> Color(0xFF000000)
         "Transparente" -> Color.Transparent
         else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color(0xFF000000))
     }
     val darkUi = if (backgroundName == "Transparente") useDark else appBackground.luminance() < 0.5f
+    val accentColor = when (accentName) {
+        "Preto" -> if (darkUi) Color(0xFFE0E0E0) else Color(0xFF202124)
+        "Azul" -> Color(0xFF1976D2)
+        else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(if (darkUi) Color(0xFFE0E0E0) else Color(0xFF202124))
+    }
+    val onAccentColor = if (accentColor.luminance() < 0.5f) Color.White else Color(0xFF171717)
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var tab by remember { mutableIntStateOf(0) }
     var showTransaction by remember { mutableStateOf(false) }
@@ -352,7 +357,7 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = Color.White, secondary = accentColor, onSecondary = Color.White, background = appBackground, surface = Color(0xFF1B1D22), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = Color.White, secondary = accentColor, onSecondary = Color.White, background = appBackground, surface = Color(0xFFFFFFFF), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
+    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = Color(0xFF1B1D22), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = Color(0xFFFFFFFF), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
         Scaffold(
             containerColor = if (backgroundImageUri == null) MaterialTheme.colorScheme.background else Color.Transparent,
             floatingActionButton = {
