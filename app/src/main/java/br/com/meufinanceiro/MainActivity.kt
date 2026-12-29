@@ -258,7 +258,7 @@ fun FinanceApp() {
     val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
     val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
     val recurrences = remember(prefs[RECURRENCES_KEY]) { decodeRecurrences(prefs[RECURRENCES_KEY]) }
-    val savedGoalQuickAmounts = remember(prefs[GOAL_QUICK_AMOUNTS_KEY]) { decodeCategories(prefs[GOAL_QUICK_AMOUNTS_KEY]).mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }.take(4).ifEmpty { listOf(5, 10, 20, 50) } }
+    val savedGoalQuickAmounts = remember(prefs[GOAL_QUICK_AMOUNTS_KEY]) { decodeCategories(prefs[GOAL_QUICK_AMOUNTS_KEY]).mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }.take(4) }
     val savedCategories = remember(prefs[CATEGORIES_KEY], prefs[TRANSACTIONS_KEY], prefs[HIDDEN_CATEGORIES_KEY]) {
         val hidden = decodeCategories(prefs[HIDDEN_CATEGORIES_KEY]).toSet()
         (decodeCategories(prefs[CATEGORIES_KEY]) + decodeTransactions(prefs[TRANSACTIONS_KEY]).map { it.category }).map { it.trim() }.filter { it.isNotBlank() && it !in hidden }.distinct().sorted()
@@ -948,7 +948,7 @@ fun GoalsScreen(
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(movementTitle, { movementTitle = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (quickAmounts.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     quickAmounts.forEach { extra ->
                         OutlinedButton(onClick = { amount = moneyInput((parseMoney(amount) ?: 0.0) + extra) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text("+$extra", maxLines = 1) }
                     }
