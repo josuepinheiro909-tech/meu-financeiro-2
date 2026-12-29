@@ -733,8 +733,10 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     var selectedTransactionIds by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
-    val ordinaryItems = items.filterNot { it.category.startsWith("Meta:", ignoreCase = true) }
-    val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }.filter { item ->
+    val safeItems = remember(items) { items.distinctBy { it.id } }
+    val safeRecurrences = remember(recurrences) { recurrences.distinctBy { it.id } }
+    val ordinaryItems = safeItems.filterNot { it.category.startsWith("Meta:", ignoreCase = true) }
+    val filtered = when (filter) { "Entradas" -> safeItems.filter { it.income }; "Despesas" -> safeItems.filter { !it.income }; else -> safeItems }.filter { item ->
         val q = searchText.trim().lowercase()
         q.isBlank() || item.title.lowercase().contains(q) || item.category.lowercase().contains(q) ||
             money.format(item.amount).lowercase().contains(q) || item.amount.toString().contains(q) ||
@@ -773,7 +775,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
         }
         if (filter == "Repetições") {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(recurrences, key = { "rec_" + it.id }) { rule ->
+                items(safeRecurrences, key = { "rec_" + it.id }) { rule ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -784,7 +786,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                         }
                     }
                 }
-                if (recurrences.isEmpty()) item { Text("Nenhuma repetição ativa.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (safeRecurrences.isEmpty()) item { Text("Nenhuma repetição ativa.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { item ->
@@ -810,7 +812,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
             confirmButton = { TextButton(onClick = { showEditPicker = false }) { Text("Fechar") } })
     }
     if (confirmBulkDelete) {
-        AlertDialog(onDismissRequest = { confirmBulkDelete = false }, title = { Text("Excluir lançamentos selecionados?") }, text = { Text("Serão excluídos ${selectedTransactionIds.size} lançamento(s). Essa ação não pode ser desfeita.") }, confirmButton = { TextButton(onClick = { onDeleteMany(items.filter { it.id in selectedTransactionIds }); selectedTransactionIds = emptySet(); selectingTransactions = false; confirmBulkDelete = false }) { Text("Excluir") } }, dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancelar") } })
+        AlertDialog(onDismissRequest = { confirmBulkDelete = false }, title = { Text("Excluir lançamentos selecionados?") }, text = { Text("Serão excluídos ${selectedTransactionIds.size} lançamento(s). Essa ação não pode ser desfeita.") }, confirmButton = { TextButton(onClick = { onDeleteMany(safeItems.filter { it.id in selectedTransactionIds }); selectedTransactionIds = emptySet(); selectingTransactions = false; confirmBulkDelete = false }) { Text("Excluir") } }, dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancelar") } })
     }
     if (showDeletePicker) {
         AlertDialog(onDismissRequest = { showDeletePicker = false }, title = { Text("Escolher o que excluir") },
@@ -822,7 +824,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                             Text((if (item.income) "Entrada • " else "Despesa • ") + item.title + " • " + money.format(item.amount))
                         }
                     }
-                    items(recurrences, key = { "rec_" + it.id }) { rule ->
+                    items(safeRecurrences, key = { "rec_" + it.id }) { rule ->
                         TextButton(onClick = { confirmDeleteRule = rule; showDeletePicker = false }, modifier = Modifier.fillMaxWidth()) {
                             Text("Repetição " + rule.frequency + " • " + rule.title)
                         }
