@@ -383,7 +383,6 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     var filter by remember { mutableStateOf("Todos") }
     var confirmDelete by remember { mutableStateOf<Transaction?>(null) }
     var confirmDeleteRule by remember { mutableStateOf<RecurringTransaction?>(null) }
-    var showDeletePicker by remember { mutableStateOf(false) }
     var showEditPicker by remember { mutableStateOf(false) }
     val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
     Column(modifier.fillMaxSize().padding(16.dp)) {
@@ -481,7 +480,6 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     var showDeletePicker by remember { mutableStateOf(false) }
     var historyTarget by remember { mutableStateOf<Goal?>(null) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
-    val context = LocalContext.current
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
@@ -525,14 +523,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                             TextButton(onClick = { onEditGoal(goal) }) { Text("Editar") }
                             TextButton(onClick = { deleteTarget = goal }) { Text("Excluir", color = Red) }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = {
-                                val c = java.util.Calendar.getInstance().apply { timeInMillis = if (goal.deadline > 0L) goal.deadline else System.currentTimeMillis() }
-                                DatePickerDialog(context, { _, year, month, day -> c.set(year, month, day, 23, 59, 59); onSetDeadline(goal, c.timeInMillis) },
-                                    c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
-                            }) { Text(if (goal.deadline > 0L) "Alterar prazo" else "Definir prazo") }
-                            if (goal.deadline > 0L) TextButton(onClick = { onSetDeadline(goal, 0L) }) { Text("Remover prazo") }
-                        }
+
                     }
                 }
             }
@@ -579,20 +570,6 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                 }
             } },
             confirmButton = { TextButton(onClick = { historyTarget = null }) { Text("Fechar") } })
-    }
-    if (showDeletePicker) {
-        AlertDialog(onDismissRequest = { showDeletePicker = false }, title = { Text("Escolher meta para excluir") },
-            text = {
-                if (goals.isEmpty()) Text("Não há metas para excluir.")
-                else LazyColumn {
-                    items(goals, key = { it.id }) { goal ->
-                        TextButton(onClick = { deleteTarget = goal; showDeletePicker = false }, modifier = Modifier.fillMaxWidth()) {
-                            Text(goal.emoji + " " + goal.title + " • " + money.format(goal.saved))
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showDeletePicker = false }) { Text("Fechar") } })
     }
     deleteTarget?.let { goal ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") },
