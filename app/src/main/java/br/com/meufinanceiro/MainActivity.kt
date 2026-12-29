@@ -183,7 +183,7 @@ fun FinanceApp() {
                 val newGoals = decodeGoals(goalsArray.toString())
                 val newDeposits = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
                 require(newTransactions.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 }) { "Lançamento inválido." }
-                require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() && it.saved >= 0.0 }) { "Meta inválida." }
+                require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() }) { "Meta inválida." }
                 require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { goal -> goal.id == it.goalId } }) { "Histórico inválido." }
                 val restoredAccent = root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }
                 scope.launch {
@@ -226,9 +226,9 @@ fun FinanceApp() {
                 0 -> HomeScreen(balance, transactions, money, Modifier.padding(padding)) { t -> editing = t; showTransaction = true }
                 1 -> TransactionsScreen(transactions, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) })
                 2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), onMoveMoney = { goal, amount, withdrawal ->
-                    if (amount > 0.0 && (!withdrawal || amount <= goal.saved)) {
+                    if (amount > 0.0) {
                         saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal))
-                        saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = (it.saved + if (withdrawal) -amount else amount).coerceAtLeast(0.0)) else it })
+                        saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
                     }
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) })
                 3 -> ReportsScreen(transactions, goals, deposits, money, Modifier.padding(padding))
@@ -345,7 +345,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(goal.emoji, fontSize = 28.sp); Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) { Text(goal.title, fontWeight = FontWeight.Bold); Text(money.format(goal.saved) + " de " + money.format(goal.target), color = Color.Gray) }
+                            Column(Modifier.weight(1f)) { Text(goal.title, fontWeight = FontWeight.Bold); Text(money.format(goal.saved) + " de " + money.format(goal.target), color = if (goal.saved < 0.0) Red else Color.Gray) }
                             TextButton(onClick = { deleteTarget = goal }) { Text("Excluir", color = Red) }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -364,11 +364,10 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     selected?.let { goal ->
         AlertDialog(onDismissRequest = { selected = null }, title = { Text(if (withdrawal) "Retirar da meta" else "Adicionar à meta") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true, isError = !isMoneyInputValid(amount) || (withdrawal && (parseMoney(amount) ?: 0.0) > goal.saved), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                else if (withdrawal && (parseMoney(amount) ?: 0.0) > goal.saved) Text("O valor não pode ser maior que o total guardado.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
-            confirmButton = { TextButton(onClick = { parseMoney(amount)?.let { if (!withdrawal || it <= goal.saved) { onMoveMoney(goal, it, withdrawal); selected = null } } }) { Text(if (withdrawal) "Retirar" else "Adicionar") } },
+            confirmButton = { TextButton(onClick = { parseMoney(amount)?.let { onMoveMoney(goal, it, withdrawal); selected = null } }) { Text(if (withdrawal) "Retirar" else "Adicionar") } },
             dismissButton = { TextButton(onClick = { selected = null }) { Text("Cancelar") } })
     }
     historyTarget?.let { goal ->
