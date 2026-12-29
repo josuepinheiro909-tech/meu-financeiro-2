@@ -188,7 +188,7 @@ fun FinanceApp() {
                     if (actual > 0) saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, actual, System.currentTimeMillis()))
                     saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = (it.saved + amount).coerceAtMost(it.target)) else it })
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) })
-                3 -> ReportsScreen(transactions, money, Modifier.padding(padding))
+                3 -> ReportsScreen(transactions, goals, deposits, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
             }
         }
@@ -343,7 +343,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
 }
 
 @Composable
-fun ReportsScreen(items: List<Transaction>, money: NumberFormat, modifier: Modifier = Modifier) {
+fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier) {
     val income = items.filter { it.income }.sumOf { it.amount }
     val expenses = items.filter { !it.income }.sumOf { it.amount }
     val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
@@ -354,6 +354,11 @@ fun ReportsScreen(items: List<Transaction>, money: NumberFormat, modifier: Modif
         SummaryCard("Total de despesas", money.format(expenses), Red)
         SummaryCard("Saldo", money.format(income - expenses), Accent)
         SummaryCard("Quantidade de lançamentos", items.size.toString(), Accent)
+        Text("Metas financeiras", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        SummaryCard("Metas criadas", goals.size.toString(), Accent)
+        SummaryCard("Total guardado nas metas", money.format(goals.sumOf { it.saved }), Green)
+        SummaryCard("Depósitos registrados", deposits.size.toString(), Accent)
+        Spacer(Modifier.height(8.dp))
         Text("Despesas por categoria", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(8.dp))
         if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.", color = Color.Gray)
