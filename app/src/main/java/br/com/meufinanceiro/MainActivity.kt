@@ -1,6 +1,8 @@
 package br.com.meufinanceiro
 
 import android.content.Context
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -84,7 +86,7 @@ private fun moneyInput(value: Double): String =
 
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long)
-data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String)
+data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L)
 data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false)
 
 private fun encodeTransactions(items: List<Transaction>): String = JSONArray().apply {
@@ -134,7 +136,7 @@ private fun advanceRecurrence(time: Long, frequency: String): Long =
 
 private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
     items.forEach { g -> put(JSONObject().apply {
-        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji)
+        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji); put("deadline", g.deadline)
     }) }
 }.toString()
 
@@ -156,7 +158,7 @@ private fun decodeGoals(raw: String?): List<Goal> = try {
         val a = JSONArray(raw)
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
             Goal(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
-                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"))
+                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"), o.optLong("deadline", 0L))
         } }
     }
 } catch (_: Exception) { emptyList() }
@@ -305,8 +307,8 @@ fun FinanceApp() {
         }
 
         if (showTransaction) {
-            TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income, frequency ->
-                val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title, category, amount, income, editing?.date ?: System.currentTimeMillis())
+            TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income, frequency, transactionDate ->
+                val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title, category, amount, income, transactionDate)
                 saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
                 if (editing == null && frequency != "Nunca") {
                     val firstNext = advanceRecurrence(item.date, frequency)
@@ -321,8 +323,8 @@ fun FinanceApp() {
             }
         }
         if (showGoal) {
-            GoalDialog(onDismiss = { showGoal = false }) { title, target, emoji ->
-                saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji))
+            GoalDialog(onDismiss = { showGoal = false }) { title, target, emoji, deadline ->
+                saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji, deadline))
                 showGoal = false
             }
         }
@@ -364,7 +366,7 @@ fun TransactionCard(t: Transaction, money: NumberFormat, onClick: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontWeight = FontWeight.SemiBold)
-                Text(t.category + " • " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(t.date)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(t.category + " • " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(t.date)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             Text((if (t.income) "+" else "-") + money.format(t.amount), color = if (t.income) Green else Red, fontWeight = FontWeight.Bold)
         }
@@ -437,7 +439,20 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(goal.emoji, fontSize = 28.sp); Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) { Text(goal.title, fontWeight = FontWeight.Bold); Text(money.format(goal.saved) + " de " + money.format(goal.target), color = if (goal.saved < 0.0) Red else Color.Gray) }
+                            Column(Modifier.weight(1f)) {
+                                Text(goal.title, fontWeight = FontWeight.Bold)
+                                Text(money.format(goal.saved) + " de " + money.format(goal.target), color = if (goal.saved < 0.0) Red else Color.Gray)
+                                if (goal.deadline > 0L) {
+                                    val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
+                                    val daysLeft = (((goal.deadline - System.currentTimeMillis()).coerceAtLeast(0L)) / 86400000L) + 1L
+                                    Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(goal.deadline)) + " • $daysLeft dias restantes", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                    if (remaining <= 0.0) Text("Meta alcançada!", color = Green, fontSize = 11.sp)
+                                    else if (daysLeft > 0) {
+                                        val perDay = remaining / daysLeft
+                                        Text("Guardar " + money.format(perDay) + "/dia • " + money.format(perDay * 7) + "/semana • " + money.format(perDay * 30) + "/mês", color = Accent, fontSize = 11.sp)
+                                    } else Text("Prazo encerrado. Recalcule o objetivo.", color = Red, fontSize = 11.sp)
+                                } else Text("Sem data limite", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            }
                             TextButton(onClick = { deleteTarget = goal }) { Text("Excluir", color = Red) }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -671,12 +686,16 @@ fun SettingsRow(title: String, subtitle: String) {
 }
 
 @Composable
-fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean, String) -> Unit) {
+fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.let { moneyInput(it) } ?: "") }
     var income by remember(existing?.id) { mutableStateOf(existing?.income ?: false) }
     var frequency by remember(existing?.id) { mutableStateOf("Nunca") }
+    var transactionDate by remember(existing?.id) { mutableLongStateOf(existing?.date ?: System.currentTimeMillis()) }
+    val dateLabel = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(transactionDate))
+    val pickerCalendar = java.util.Calendar.getInstance().apply { timeInMillis = transactionDate }
+    val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -692,6 +711,16 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                 }
                 OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos. Caracteres especiais não são permitidos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                Text("Data e horário: $dateLabel", fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = {
+                    DatePickerDialog(context, { _, year, month, day ->
+                        val chosen = java.util.Calendar.getInstance().apply { timeInMillis = transactionDate; set(year, month, day) }
+                        TimePickerDialog(context, { _, hour, minute ->
+                            chosen.set(java.util.Calendar.HOUR_OF_DAY, hour); chosen.set(java.util.Calendar.MINUTE, minute); chosen.set(java.util.Calendar.SECOND, 0)
+                            transactionDate = chosen.timeInMillis
+                        }, chosen.get(java.util.Calendar.HOUR_OF_DAY), chosen.get(java.util.Calendar.MINUTE), true).show()
+                    }, pickerCalendar.get(java.util.Calendar.YEAR), pickerCalendar.get(java.util.Calendar.MONTH), pickerCalendar.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                }) { Text("Alterar data e horário") }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(!income, { income = false }, label = { Text("Despesa") })
                     Spacer(Modifier.width(8.dp))
@@ -710,16 +739,18 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
         },
         confirmButton = { TextButton(onClick = {
             val value = parseMoney(amount)
-            if (title.isNotBlank() && value != null) onSave(title.trim(), category.trim().ifBlank { "Geral" }, value, income, frequency)
+            if (title.isNotBlank() && value != null) onSave(title.trim(), category.trim().ifBlank { "Geral" }, value, income, frequency, transactionDate)
         }) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
 
 @Composable
-fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) {
+fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String, Long) -> Unit) {
     var title by remember { mutableStateOf("") }
     var target by remember { mutableStateOf("") }
     var emoji by remember { mutableStateOf("🎯") }
+    var deadline by remember { mutableLongStateOf(0L) }
+    val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Nova meta") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -727,12 +758,21 @@ fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) 
                 OutlinedTextField(target, { target = it }, label = { Text("Valor desejado (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(target), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos. Caracteres especiais não são permitidos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 OutlinedTextField(emoji, { emoji = it }, label = { Text("Emoji da meta") }, singleLine = true)
+                Text(if (deadline == 0L) "Data limite: sem prazo definido" else "Data limite: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(deadline)), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val c = java.util.Calendar.getInstance()
+                        DatePickerDialog(context, { _, year, month, day -> c.set(year, month, day, 23, 59, 59); deadline = c.timeInMillis },
+                            c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                    }) { Text("Definir prazo") }
+                    if (deadline != 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
+                }
                 Text("Exemplos: 🏍️ 🏠 ✈️ 🎮 💻 ❤️", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = {
             val value = parseMoney(target)
-            if (title.isNotBlank() && value != null) onSave(title.trim(), value, emoji.ifBlank { "🎯" })
+            if (title.isNotBlank() && value != null) onSave(title.trim(), value, emoji.ifBlank { "🎯" }, deadline)
         }) { Text("Criar meta") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
