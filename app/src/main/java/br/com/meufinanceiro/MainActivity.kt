@@ -98,8 +98,6 @@ private fun decodeCategories(raw: String?): List<String> = try {
         (0 until a.length()).mapNotNull { a.optString(it).trim().takeIf { value -> value.isNotBlank() } }.distinct()
     }
 } catch (_: Exception) { emptyList() }
-private val Bg = Color(0xFF101114)
-private val SurfaceDark = Color(0xFF1B1D22)
 private val Accent = Color(0xFF8B80F9)
 private val Green = Color(0xFF65D6A1)
 private val Red = Color(0xFFFF7777)
@@ -394,9 +392,6 @@ fun FinanceApp() {
     fun saveGoals(list: List<Goal>) {
         scope.launch { context.financeDataStore.edit { it[GOALS_KEY] = encodeGoals(list) } }
     }
-    fun saveDeposits(list: List<GoalDeposit>) {
-        scope.launch { context.financeDataStore.edit { it[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(list) } }
-    }
 
     fun moveGoalMoney(goalId: String, amount: Double, withdrawal: Boolean, title: String) {
         if (amount <= 0.0 || !amount.isFinite()) return
@@ -473,38 +468,6 @@ fun FinanceApp() {
             } catch (_: Exception) { Toast.makeText(context, "Não foi possível acessar a pasta.", Toast.LENGTH_LONG).show() }
         }
     }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                val root = JSONObject(raw)
-                val transactionsArray = root.optJSONArray("transactions") ?: throw IllegalArgumentException()
-                val goalsArray = root.optJSONArray("goals") ?: throw IllegalArgumentException()
-                val importedTransactions = decodeTransactions(transactionsArray.toString())
-                val newGoals = decodeGoals(goalsArray.toString())
-                val newDeposits = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
-                val newRecurrences = decodeRecurrences(root.optJSONArray("recurrences")?.toString())
-                require(importedTransactions.all { it.category.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 })
-                require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() })
-                require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { g -> g.id == it.goalId } })
-                val newTransactions = transactionsWithGoalHistory(importedTransactions, newGoals, newDeposits)
-                scope.launch {
-                    context.financeDataStore.edit { preferences ->
-                        preferences[TRANSACTIONS_KEY] = encodeTransactions(newTransactions)
-                        preferences[GOALS_KEY] = encodeGoals(newGoals)
-                        preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(newDeposits)
-                        preferences[RECURRENCES_KEY] = encodeRecurrences(newRecurrences)
-                        val a = root.optString("accentColor")
-                        val b = root.optString("backgroundColor")
-                        if (a == "Preto" || a == "Azul" || a.matches(Regex("^#[0-9A-Fa-f]{8}$"))) preferences[ACCENT_KEY] = a
-                        if (b == "Preto" || b == "Azul" || b.matches(Regex("^#[0-9A-Fa-f]{8}$"))) preferences[BACKGROUND_KEY] = b
-                    }
-                    Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
-                }
-            } catch (_: Exception) { Toast.makeText(context, "Arquivo de backup inválido.", Toast.LENGTH_LONG).show() }
-        }
-    }
-
     MaterialTheme(
         colorScheme = if (darkUi) darkColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
@@ -553,11 +516,6 @@ fun FinanceApp() {
                 1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteMany = { selected -> saveTransactions(transactions.filterNot { t -> selected.any { it.id == t.id } }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
                 2 -> GoalsScreen(goals, deposits, money, savedGoalQuickAmounts, collapsedGoalGroups = collapsedGoalGroups, onCollapsedGroupsChange = { collapsedGoalGroups = it }, modifier = Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
                     moveGoalMoney(goal.id, amount, withdrawal, title)
-                }, onAddRecurring = { goal, title, amount, withdrawal, frequency ->
-                    scope.launch { context.financeDataStore.edit { pref ->
-                        val current = decodeRecurrences(pref[RECURRENCES_KEY])
-                        pref[RECURRENCES_KEY] = encodeRecurrences(current + RecurringTransaction(UUID.randomUUID().toString(), title, "Meta", amount, !withdrawal, frequency, System.currentTimeMillis(), goal.id))
-                    } }
                 }, onDelete = { goal ->
                     deleteGoals(setOf(goal.id))
                 }, onDeleteMany = { selected ->
@@ -879,7 +837,6 @@ fun GoalsScreen(
     openGoalId: String?,
     onOpenGoalHandled: () -> Unit,
     onMoveMoney: (Goal, Double, Boolean, String) -> Unit,
-    onAddRecurring: (Goal, String, Double, Boolean, String) -> Unit,
     onDelete: (Goal) -> Unit,
     onDeleteMany: (List<Goal>) -> Unit,
     onEditGoal: (Goal) -> Unit,
