@@ -1,6 +1,15 @@
 package br.com.meufinanceiro
 
 import android.os.Bundle
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -33,6 +42,40 @@ private val Red = Color(0xFFFF7777)
 
 data class Transaction(val title: String, val category: String, val amount: Double, val income: Boolean)
 
+private val Context.financeDataStore by preferencesDataStore(name = "meu_financeiro")
+private val TRANSACTIONS_KEY = stringPreferencesKey("transactions")
+
+private fun encodeTransactions(items: List<Transaction>): String {
+    val array = JSONArray()
+    items.forEach { item ->
+        array.put(JSONObject().apply {
+            put("title", item.title)
+            put("category", item.category)
+            put("amount", item.amount)
+            put("income", item.income)
+        })
+    }
+    return array.toString()
+}
+
+private fun decodeTransactions(raw: String?): List<Transaction> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            Transaction(
+                title = item.optString("title"),
+                category = item.optString("category", "Geral"),
+                amount = item.optDouble("amount"),
+                income = item.optBoolean("income")
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,8 +85,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun FinanceApp() {
-    var balance by remember { mutableDoubleStateOf(0.0) }
-    var transactions by remember { mutableStateOf(listOf<Transaction>()) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val preferences by context.financeDataStore.data.collectAsState(initial = emptyPreferences())
+    val transactions = remember(preferences[TRANSACTIONS_KEY]) {
+        decodeTransactions(preferences[TRANSACTIONS_KEY])
+    }
+    val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var showAdd by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
     val money = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
@@ -87,8 +135,12 @@ fun FinanceApp() {
                 onDismiss = { showAdd = false },
                 onSave = { title, category, amount, income ->
                     val item = Transaction(title, category, amount, income)
-                    transactions = listOf(item) + transactions
-                    balance += if (income) amount else -amount
+                    val updated = listOf(item) + transactions
+                    scope.launch {
+                        context.financeDataStore.edit { prefs ->
+                            prefs[TRANSACTIONS_KEY] = encodeTransactions(updated)
+                        }
+                    }
                     showAdd = false
                 }
             )
