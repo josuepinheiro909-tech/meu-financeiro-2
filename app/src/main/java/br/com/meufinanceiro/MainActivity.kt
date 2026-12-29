@@ -1,80 +1,90 @@
 package br.com.meufinanceiro
 
-import android.os.Bundle
 import android.content.Context
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.preferencesDataStore
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
+private val Context.financeDataStore by preferencesDataStore(name = "meu_financeiro")
+private val TRANSACTIONS_KEY = stringPreferencesKey("transactions")
+private val GOALS_KEY = stringPreferencesKey("goals")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
 private val Accent = Color(0xFF8B80F9)
 private val Green = Color(0xFF65D6A1)
 private val Red = Color(0xFFFF7777)
 
-data class Transaction(val title: String, val category: String, val amount: Double, val income: Boolean)
+data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
+data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String)
 
-private val Context.financeDataStore by preferencesDataStore(name = "meu_financeiro")
-private val TRANSACTIONS_KEY = stringPreferencesKey("transactions")
+private fun encodeTransactions(items: List<Transaction>): String = JSONArray().apply {
+    items.forEach { t -> put(JSONObject().apply {
+        put("id", t.id); put("title", t.title); put("category", t.category)
+        put("amount", t.amount); put("income", t.income); put("date", t.date)
+    }) }
+}.toString()
 
-private fun encodeTransactions(items: List<Transaction>): String {
-    val array = JSONArray()
-    items.forEach { item ->
-        array.put(JSONObject().apply {
-            put("title", item.title)
-            put("category", item.category)
-            put("amount", item.amount)
-            put("income", item.income)
-        })
+private fun decodeTransactions(raw: String?): List<Transaction> = try {
+    if (raw.isNullOrBlank()) emptyList() else {
+        val a = JSONArray(raw)
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+            Transaction(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
+                o.optString("category", "Geral"), o.optDouble("amount"), o.optBoolean("income"), o.optLong("date", System.currentTimeMillis()))
+        } }
     }
-    return array.toString()
-}
+} catch (_: Exception) { emptyList() }
 
-private fun decodeTransactions(raw: String?): List<Transaction> {
-    if (raw.isNullOrBlank()) return emptyList()
-    return try {
-        val array = JSONArray(raw)
-        (0 until array.length()).map { index ->
-            val item = array.getJSONObject(index)
-            Transaction(
-                title = item.optString("title"),
-                category = item.optString("category", "Geral"),
-                amount = item.optDouble("amount"),
-                income = item.optBoolean("income")
-            )
-        }
-    } catch (_: Exception) {
-        emptyList()
+private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
+    items.forEach { g -> put(JSONObject().apply {
+        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji)
+    }) }
+}.toString()
+
+private fun decodeGoals(raw: String?): List<Goal> = try {
+    if (raw.isNullOrBlank()) emptyList() else {
+        val a = JSONArray(raw)
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+            Goal(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
+                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"))
+        } }
     }
-}
+} catch (_: Exception) { emptyList() }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,181 +97,306 @@ class MainActivity : ComponentActivity() {
 fun FinanceApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val preferences by context.financeDataStore.data.collectAsState(initial = emptyPreferences())
-    val transactions = remember(preferences[TRANSACTIONS_KEY]) {
-        decodeTransactions(preferences[TRANSACTIONS_KEY])
-    }
+    val prefs by context.financeDataStore.data.collectAsState(initial = emptyPreferences())
+    val transactions = remember(prefs[TRANSACTIONS_KEY]) { decodeTransactions(prefs[TRANSACTIONS_KEY]) }
+    val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
-    var showAdd by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val money = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
+    var tab by remember { mutableIntStateOf(0) }
+    var showTransaction by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Transaction?>(null) }
+    var showGoal by remember { mutableStateOf(false) }
+    val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Accent,
-            background = Bg,
-            surface = SurfaceDark,
-            onBackground = Color.White,
-            onSurface = Color.White
-        )
-    ) {
+    fun saveTransactions(list: List<Transaction>) {
+        scope.launch { context.financeDataStore.edit { it[TRANSACTIONS_KEY] = encodeTransactions(list) } }
+    }
+    fun saveGoals(list: List<Goal>) {
+        scope.launch { context.financeDataStore.edit { it[GOALS_KEY] = encodeGoals(list) } }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val root = JSONObject().put("transactions", JSONArray(encodeTransactions(transactions)))
+                    .put("goals", JSONArray(encodeGoals(goals)))
+                context.contentResolver.openOutputStream(uri)?.use { it.write(root.toString(2).toByteArray()) }
+                Toast.makeText(context, "Backup salvo com sucesso.", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) { Toast.makeText(context, "Não foi possível salvar o backup.", Toast.LENGTH_LONG).show() }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                val root = JSONObject(raw)
+                val newTransactions = decodeTransactions(root.optJSONArray("transactions")?.toString())
+                val newGoals = decodeGoals(root.optJSONArray("goals")?.toString())
+                saveTransactions(newTransactions); saveGoals(newGoals)
+                Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) { Toast.makeText(context, "Arquivo de backup inválido.", Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White)) {
         Scaffold(
             containerColor = Bg,
             floatingActionButton = {
-                FloatingActionButton(onClick = { showAdd = true }, containerColor = Accent) {
-                    Icon(Icons.Default.Add, contentDescription = "Adicionar")
-                }
+                if (tab == 0 || tab == 1 || tab == 2) FloatingActionButton(
+                    onClick = { if (tab == 2) showGoal = true else { editing = null; showTransaction = true } },
+                    containerColor = Accent
+                ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
             },
             bottomBar = {
                 NavigationBar(containerColor = SurfaceDark) {
-                    NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 },
-                        icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
-                    NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.Default.PieChart, null) }, label = { Text("Relatórios") })
-                    NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ajustes") })
+                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
+                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos") })
+                    NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas") })
+                    NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.PieChart, null) }, label = { Text("Relatórios") })
+                    NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ajustes") })
                 }
             }
         ) { padding ->
-            when (selectedTab) {
-                0 -> HomeScreen(balance, transactions, money, Modifier.padding(padding))
-                1 -> ReportsScreen(transactions, money, Modifier.padding(padding))
-                else -> SettingsScreen(Modifier.padding(padding))
+            when (tab) {
+                0 -> HomeScreen(balance, transactions, money, Modifier.padding(padding)) { t -> editing = t; showTransaction = true }
+                1 -> TransactionsScreen(transactions, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) })
+                2 -> GoalsScreen(goals, money, Modifier.padding(padding), onAddMoney = { goal, amount ->
+                    saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = (it.saved + amount).coerceAtMost(it.target)) else it })
+                }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }) })
+                3 -> ReportsScreen(transactions, money, Modifier.padding(padding))
+                else -> SettingsScreen(Modifier.padding(padding), onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
             }
         }
 
-        if (showAdd) {
-            AddTransactionDialog(
-                onDismiss = { showAdd = false },
-                onSave = { title, category, amount, income ->
-                    val item = Transaction(title, category, amount, income)
-                    val updated = listOf(item) + transactions
-                    scope.launch {
-                        context.financeDataStore.edit { prefs ->
-                            prefs[TRANSACTIONS_KEY] = encodeTransactions(updated)
-                        }
-                    }
-                    showAdd = false
-                }
-            )
+        if (showTransaction) {
+            TransactionDialog(editing, onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income ->
+                val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title, category, amount, income, editing?.date ?: System.currentTimeMillis())
+                saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
+                showTransaction = false; editing = null
+            }
+        }
+        if (showGoal) {
+            GoalDialog(onDismiss = { showGoal = false }) { title, target, emoji ->
+                saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji))
+                showGoal = false
+            }
         }
     }
 }
 
 @Composable
-fun HomeScreen(balance: Double, transactions: List<Transaction>, money: NumberFormat, modifier: Modifier = Modifier) {
+fun HomeScreen(balance: Double, transactions: List<Transaction>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit) {
     Column(modifier.fillMaxSize().padding(20.dp)) {
-        Text("MEU FINANCEIRO", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(24.dp))
-        Text("Saldo disponível", color = Color.LightGray, fontSize = 14.sp)
+        Text("MEU FINANCEIRO", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(20.dp))
+        Text("Saldo disponível", color = Color.LightGray)
         Text(money.format(balance), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(24.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Text("Visão geral", fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                Text("Registre entradas e despesas para acompanhar seu dinheiro.", color = Color.LightGray, fontSize = 13.sp)
-            }
+        Spacer(Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MiniCard("Entradas", money.format(transactions.filter { it.income }.sumOf { it.amount }), Green, Modifier.weight(1f))
+            MiniCard("Despesas", money.format(transactions.filter { !it.income }.sumOf { it.amount }), Red, Modifier.weight(1f))
         }
         Spacer(Modifier.height(24.dp))
-        Text("Lançamentos recentes", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        if (transactions.isEmpty()) {
-            Text("Nenhum lançamento ainda. Toque no botão + para começar.", color = Color.Gray)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(transactions) { item ->
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.title, fontWeight = FontWeight.SemiBold)
-                                Text(item.category, color = Color.Gray, fontSize = 12.sp)
-                            }
-                            Text((if (item.income) "+" else "-") + money.format(item.amount),
-                                color = if (item.income) Green else Red, fontWeight = FontWeight.Bold)
+        Text("Lançamentos recentes", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        if (transactions.isEmpty()) Text("Nenhum lançamento. Toque em + para começar.", color = Color.Gray)
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(transactions.take(8), key = { it.id }) { TransactionCard(it, money) { onEdit(it) } }
+        }
+    }
+}
+
+@Composable
+fun MiniCard(title: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Column(Modifier.padding(14.dp)) { Text(title, color = Color.LightGray); Text(value, color = color, fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+fun TransactionCard(t: Transaction, money: NumberFormat, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t.title, fontWeight = FontWeight.SemiBold)
+                Text(t.category + " • " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(t.date)), color = Color.Gray, fontSize = 12.sp)
+            }
+            Text((if (t.income) "+" else "-") + money.format(t.amount), color = if (t.income) Green else Red, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun TransactionsScreen(items: List<Transaction>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onDelete: (Transaction) -> Unit) {
+    var filter by remember { mutableStateOf("Todos") }
+    var confirmDelete by remember { mutableStateOf<Transaction?>(null) }
+    val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
+            listOf("Todos", "Entradas", "Despesas").forEach { option ->
+                FilterChip(filter == option, { filter = option }, label = { Text(option) })
+            }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(filtered, key = { it.id }) { item ->
+                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        TransactionCard(item, money) { onEdit(item) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { onEdit(item) }) { Text("Editar") }
+                            TextButton(onClick = { confirmDelete = item }) { Text("Excluir", color = Red) }
                         }
                     }
                 }
             }
         }
     }
+    confirmDelete?.let { item ->
+        AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text("Excluir lançamento?") },
+            text = { Text("Essa ação não pode ser desfeita.") },
+            confirmButton = { TextButton(onClick = { onDelete(item); confirmDelete = null }) { Text("Excluir") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } })
+    }
 }
 
 @Composable
-fun ReportsScreen(transactions: List<Transaction>, money: NumberFormat, modifier: Modifier = Modifier) {
-    val income = transactions.filter { it.income }.sumOf { it.amount }
-    val expenses = transactions.filter { !it.income }.sumOf { it.amount }
+fun GoalsScreen(goals: List<Goal>, money: NumberFormat, modifier: Modifier = Modifier, onAddMoney: (Goal, Double) -> Unit, onDelete: (Goal) -> Unit) {
+    var selected by remember { mutableStateOf<Goal?>(null) }
+    var amount by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<Goal?>(null) }
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = Color.Gray)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(goals, key = { it.id }) { goal ->
+                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(goal.emoji, fontSize = 28.sp); Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) { Text(goal.title, fontWeight = FontWeight.Bold); Text(money.format(goal.saved) + " de " + money.format(goal.target), color = Color.Gray) }
+                            TextButton(onClick = { deleteTarget = goal }) { Text("Excluir", color = Red) }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        Text(((goal.saved / goal.target) * 100).toInt().coerceIn(0, 100).toString() + "% concluído", color = Accent, fontSize = 12.sp)
+                        TextButton(onClick = { selected = goal; amount = "" }) { Text("Adicionar valor") }
+                    }
+                }
+            }
+        }
+    }
+    selected?.let { goal ->
+        AlertDialog(onDismissRequest = { selected = null }, title = { Text("Adicionar à meta") },
+            text = { OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { amount.replace(",", ".").toDoubleOrNull()?.takeIf { it > 0 }?.let { onAddMoney(goal, it); selected = null } }) { Text("Adicionar") } },
+            dismissButton = { TextButton(onClick = { selected = null }) { Text("Cancelar") } })
+    }
+    deleteTarget?.let { goal ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") },
+            confirmButton = { TextButton(onClick = { onDelete(goal); deleteTarget = null }) { Text("Excluir") } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } })
+    }
+}
+
+@Composable
+fun ReportsScreen(items: List<Transaction>, money: NumberFormat, modifier: Modifier = Modifier) {
+    val income = items.filter { it.income }.sumOf { it.amount }
+    val expenses = items.filter { !it.income }.sumOf { it.amount }
+    val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
         SummaryCard("Total de entradas", money.format(income), Green)
         SummaryCard("Total de despesas", money.format(expenses), Red)
-        SummaryCard("Lançamentos", transactions.size.toString(), Accent)
+        SummaryCard("Saldo", money.format(income - expenses), Accent)
+        SummaryCard("Quantidade de lançamentos", items.size.toString(), Accent)
+        Text("Despesas por categoria", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(8.dp))
+        if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.", color = Color.Gray)
+        byCategory.forEach { (category, total) -> SummaryCard(category, money.format(total), Red) }
     }
 }
 
 @Composable
 fun SummaryCard(title: String, value: String, color: Color) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-        Column(Modifier.padding(18.dp)) {
-            Text(title, color = Color.LightGray)
-            Text(value, color = color, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        }
+    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Column(Modifier.padding(16.dp)) { Text(title, color = Color.LightGray); Text(value, color = color, fontSize = 21.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
+fun SettingsScreen(modifier: Modifier = Modifier, onExport: () -> Unit, onImport: () -> Unit) {
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(18.dp))
-        SettingsRow(Icons.Default.Lock, "Segurança", "PIN e biometria serão configurados nesta etapa.")
-        SettingsRow(Icons.Default.Settings, "Aparência", "Tema escuro ativo.")
-        SettingsRow(Icons.Default.PieChart, "Backup", "Opções de backup serão adicionadas.")
-    }
-}
-
-@Composable
-fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = Accent)
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = Color.Gray, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Backup e restauração", fontWeight = FontWeight.Bold)
+                Text("Salve seus lançamentos e metas em um arquivo JSON ou restaure uma cópia anterior.", color = Color.Gray, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onExport) { Text("Salvar backup") }
+                    OutlinedButton(onClick = onImport) { Text("Restaurar") }
+                }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        SettingsRow("Segurança", "PIN e biometria ainda serão implementados.")
+        SettingsRow("Aparência", "Tema escuro ativo.")
+        SettingsRow("Armazenamento", "Os dados ficam salvos neste aparelho. Guarde cópias de backup em local seguro.")
     }
 }
 
 @Composable
-fun AddTransactionDialog(onDismiss: () -> Unit, onSave: (String, String, Double, Boolean) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Geral") }
-    var amount by remember { mutableStateOf("") }
-    var income by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Novo lançamento") },
+fun SettingsRow(title: String, subtitle: String) {
+    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Column(Modifier.padding(16.dp)) { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Color.Gray, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+fun TransactionDialog(existing: Transaction?, onDismiss: () -> Unit, onSave: (String, String, Double, Boolean) -> Unit) {
+    var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
+    var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "Geral") }
+    var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.toString() ?: "") }
+    var income by remember(existing?.id) { mutableStateOf(existing?.income ?: false) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Novo lançamento" else "Editar lançamento") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição") }, singleLine = true)
                 OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, singleLine = true)
                 OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(selected = !income, onClick = { income = false }, label = { Text("Despesa") })
+                    FilterChip(!income, { income = false }, label = { Text("Despesa") })
                     Spacer(Modifier.width(8.dp))
-                    FilterChip(selected = income, onClick = { income = true }, label = { Text("Entrada") })
+                    FilterChip(income, { income = true }, label = { Text("Entrada") })
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                val value = amount.replace(",", ".").toDoubleOrNull()
-                if (title.isNotBlank() && value != null && value > 0) onSave(title.trim(), category.trim().ifBlank { "Geral" }, value, income)
-            }) { Text("Salvar") }
+        confirmButton = { TextButton(onClick = {
+            val value = amount.replace(",", ".").toDoubleOrNull()
+            if (title.isNotBlank() && value != null && value > 0) onSave(title.trim(), category.trim().ifBlank { "Geral" }, value, income)
+        }) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
+}
+
+@Composable
+fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("") }
+    var emoji by remember { mutableStateOf("🎯") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Nova meta") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Nome da meta") }, singleLine = true)
+                OutlinedTextField(target, { target = it }, label = { Text("Valor desejado (R$)") }, singleLine = true)
+                OutlinedTextField(emoji, { emoji = it }, label = { Text("Emoji da meta") }, singleLine = true)
+                Text("Exemplos: 🏍️ 🏠 ✈️ 🎮 💻 ❤️", color = Color.Gray, fontSize = 12.sp)
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
+        confirmButton = { TextButton(onClick = {
+            val value = target.replace(",", ".").toDoubleOrNull()
+            if (title.isNotBlank() && value != null && value > 0) onSave(title.trim(), value, emoji.ifBlank { "🎯" })
+        }) { Text("Criar meta") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
