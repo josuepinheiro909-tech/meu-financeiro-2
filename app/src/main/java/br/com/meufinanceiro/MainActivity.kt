@@ -377,9 +377,14 @@ fun TransactionCard(t: Transaction, money: NumberFormat, onClick: () -> Unit) {
 fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTransaction>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onDelete: (Transaction) -> Unit, onDeleteRecurring: (RecurringTransaction) -> Unit) {
     var filter by remember { mutableStateOf("Todos") }
     var confirmDelete by remember { mutableStateOf<Transaction?>(null) }
+    var confirmDeleteRule by remember { mutableStateOf<RecurringTransaction?>(null) }
+    var showDeletePicker by remember { mutableStateOf(false) }
     val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { showDeletePicker = true }) { Text("Excluir", color = Red) }
+        }
         if (recurrences.isNotEmpty()) {
             Text("Repetições ativas", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
             recurrences.forEach { rule ->
@@ -389,7 +394,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                             Text(rule.title, fontWeight = FontWeight.SemiBold)
                             Text("${rule.frequency} • ${money.format(rule.amount)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
-                        TextButton(onClick = { onDeleteRecurring(rule) }) { Text("Parar", color = Red) }
+                        Text("Ativa", color = Green, fontSize = 11.sp)
                     }
                 }
             }
@@ -406,12 +411,36 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                         TransactionCard(item, money) { onEdit(item) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { onEdit(item) }) { Text("Editar") }
-                            TextButton(onClick = { confirmDelete = item }) { Text("Excluir", color = Red) }
                         }
                     }
                 }
             }
         }
+    }
+    if (showDeletePicker) {
+        AlertDialog(onDismissRequest = { showDeletePicker = false }, title = { Text("Escolher o que excluir") },
+            text = {
+                if (items.isEmpty() && recurrences.isEmpty()) Text("Não há lançamentos ou repetições para excluir.")
+                else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(items, key = { "tx_" + it.id }) { item ->
+                        TextButton(onClick = { confirmDelete = item; showDeletePicker = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text((if (item.income) "Entrada • " else "Despesa • ") + item.title + " • " + money.format(item.amount))
+                        }
+                    }
+                    items(recurrences, key = { "rec_" + it.id }) { rule ->
+                        TextButton(onClick = { confirmDeleteRule = rule; showDeletePicker = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Repetição " + rule.frequency + " • " + rule.title)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDeletePicker = false }) { Text("Fechar") } })
+    }
+    confirmDeleteRule?.let { rule ->
+        AlertDialog(onDismissRequest = { confirmDeleteRule = null }, title = { Text("Excluir repetição?") },
+            text = { Text("A regra será removida. Os lançamentos já registrados serão mantidos.") },
+            confirmButton = { TextButton(onClick = { onDeleteRecurring(rule); confirmDeleteRule = null }) { Text("Excluir") } },
+            dismissButton = { TextButton(onClick = { confirmDeleteRule = null }) { Text("Cancelar") } })
     }
     confirmDelete?.let { item ->
         AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text("Excluir lançamento?") },
@@ -427,10 +456,14 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     var amount by remember { mutableStateOf("") }
     var withdrawal by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Goal?>(null) }
+    var showDeletePicker by remember { mutableStateOf(false) }
     var historyTarget by remember { mutableStateOf<Goal?>(null) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { showDeletePicker = true }) { Text("Excluir", color = Red) }
+        }
         Spacer(Modifier.height(12.dp))
         if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -453,7 +486,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                                     } else Text("Prazo encerrado. Recalcule o objetivo.", color = Red, fontSize = 11.sp)
                                 } else Text("Sem data limite", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             }
-                            TextButton(onClick = { deleteTarget = goal }) { Text("Excluir", color = Red) }
+                            Text("", fontSize = 1.sp)
                         }
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
@@ -509,6 +542,20 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                 }
             } },
             confirmButton = { TextButton(onClick = { historyTarget = null }) { Text("Fechar") } })
+    }
+    if (showDeletePicker) {
+        AlertDialog(onDismissRequest = { showDeletePicker = false }, title = { Text("Escolher meta para excluir") },
+            text = {
+                if (goals.isEmpty()) Text("Não há metas para excluir.")
+                else LazyColumn {
+                    items(goals, key = { it.id }) { goal ->
+                        TextButton(onClick = { deleteTarget = goal; showDeletePicker = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text(goal.emoji + " " + goal.title + " • " + money.format(goal.saved))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDeletePicker = false }) { Text("Fechar") } })
     }
     deleteTarget?.let { goal ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") },
