@@ -211,7 +211,8 @@ fun FinanceApp() {
     var showTransaction by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Transaction?>(null) }
     var showGoal by remember { mutableStateOf(false) }
-    var editingGoal by remember { mutableStateOf<Goal?>(null) }\n    var openGoalId by remember { mutableStateOf<String?>(null) }
+    var editingGoal by remember { mutableStateOf<Goal?>(null) }
+    var openGoalId by remember { mutableStateOf<String?>(null) }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
 
     fun saveTransactions(list: List<Transaction>) {
@@ -295,13 +296,13 @@ fun FinanceApp() {
         ) { padding ->
             when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
-                1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
+                1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteMany = { selected -> saveTransactions(transactions.filterNot { t -> selected.any { it.id == t.id } }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
                 2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal ->
                     if (amount > 0.0) {
                         saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal))
                         saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
                     }
-                }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) },
+                }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) }, onDeleteMany = { selected -> val ids = selected.map { it.id }.toSet(); saveGoals(goals.filterNot { it.id in ids }); saveDeposits(deposits.filterNot { it.goalId in ids }) },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) })
                 3 -> ReportsScreen(transactions, goals, deposits, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } })
@@ -394,19 +395,24 @@ fun TransactionCard(t: Transaction, money: NumberFormat, onClick: () -> Unit) {
 }
 
 @Composable
-fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTransaction>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onDelete: (Transaction) -> Unit, onDeleteRecurring: (RecurringTransaction) -> Unit) {
+fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTransaction>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onDelete: (Transaction) -> Unit, onDeleteMany: (List<Transaction>) -> Unit, onDeleteRecurring: (RecurringTransaction) -> Unit) {
     var filter by remember { mutableStateOf("Todos") }
     var confirmDelete by remember { mutableStateOf<Transaction?>(null) }
     var confirmDeleteRule by remember { mutableStateOf<RecurringTransaction?>(null) }
     var showDeletePicker by remember { mutableStateOf(false) }
     var showEditPicker by remember { mutableStateOf(false) }
+    var selectingTransactions by remember { mutableStateOf(false) }
+    var selectedTransactionIds by remember { mutableStateOf(setOf<String>()) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
     val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Row {
                 TextButton(onClick = { showEditPicker = true }) { Text("Editar") }
-                TextButton(onClick = { showDeletePicker = true }) { Text("Excluir", color = Red) }
+                TextButton(onClick = { selectingTransactions = !selectingTransactions; selectedTransactionIds = emptySet() }) { Text(if (selectingTransactions) "Cancelar" else "Selecionar") }
+                if (selectingTransactions) TextButton(onClick = { confirmBulkDelete = true }, enabled = selectedTransactionIds.isNotEmpty()) { Text("Excluir (${selectedTransactionIds.size})", color = Red) }
+                else TextButton(onClick = { showDeletePicker = true }) { Text("Excluir", color = Red) }
             }
         }
         if (recurrences.isNotEmpty()) {
@@ -432,8 +438,9 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
             items(filtered, key = { it.id }) { item ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        TransactionCard(item, money) { onEdit(item) }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selectingTransactions) Checkbox(checked = item.id in selectedTransactionIds, onCheckedChange = { checked -> selectedTransactionIds = if (checked) selectedTransactionIds + item.id else selectedTransactionIds - item.id })
+                            Box(Modifier.weight(1f)) { TransactionCard(item, money) { if (selectingTransactions) selectedTransactionIds = if (item.id in selectedTransactionIds) selectedTransactionIds - item.id else selectedTransactionIds + item.id else onEdit(item) } }
                         }
                     }
                 }
@@ -453,6 +460,9 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                 }
             },
             confirmButton = { TextButton(onClick = { showEditPicker = false }) { Text("Fechar") } })
+    }
+    if (confirmBulkDelete) {
+        AlertDialog(onDismissRequest = { confirmBulkDelete = false }, title = { Text("Excluir lançamentos selecionados?") }, text = { Text("Serão excluídos ${selectedTransactionIds.size} lançamento(s). Essa ação não pode ser desfeita.") }, confirmButton = { TextButton(onClick = { onDeleteMany(items.filter { it.id in selectedTransactionIds }); selectedTransactionIds = emptySet(); selectingTransactions = false; confirmBulkDelete = false }) { Text("Excluir") } }, dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancelar") } })
     }
     if (showDeletePicker) {
         AlertDialog(onDismissRequest = { showDeletePicker = false }, title = { Text("Escolher o que excluir") },
@@ -498,6 +508,7 @@ fun GoalsScreen(
     onOpenGoalHandled: () -> Unit,
     onMoveMoney: (Goal, Double, Boolean) -> Unit,
     onDelete: (Goal) -> Unit,
+    onDeleteMany: (List<Goal>) -> Unit,
     onEditGoal: (Goal) -> Unit,
     onChangeDeadline: (Goal, Long) -> Unit
 ) {
@@ -510,6 +521,9 @@ fun GoalsScreen(
     var showDeadlineDialog by remember { mutableStateOf(false) }
     var deadlineText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Goal?>(null) }
+    var selectingGoals by remember { mutableStateOf(false) }
+    var selectedGoalIds by remember { mutableStateOf(setOf<String>()) }
+    var confirmBulkGoalDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var invalidDeadline by remember { mutableStateOf(false) }
     LaunchedEffect(openGoalId) {
@@ -521,13 +535,19 @@ fun GoalsScreen(
     val currentGoal = goals.firstOrNull { it.id == selectedGoalId }
     Column(modifier.fillMaxSize().padding(16.dp).then(if (currentGoal != null) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)) {
         if (currentGoal == null) {
-            Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { selectingGoals = !selectingGoals; selectedGoalIds = emptySet() }) { Text(if (selectingGoals) "Cancelar" else "Selecionar") }
+            }
+            if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = { confirmBulkGoalDelete = true }) { Text("Excluir (${selectedGoalIds.size})", color = Red) } }
             Spacer(Modifier.height(12.dp))
             if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(goals, key = { it.id }) { goal ->
-                    Card(Modifier.fillMaxWidth().clickable { selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.padding(16.dp)) {
+                    Card(Modifier.fillMaxWidth().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
+                            Column(Modifier.weight(1f)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(goal.title, fontWeight = FontWeight.Bold)
                                 Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
@@ -535,6 +555,7 @@ fun GoalsScreen(
                             LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                             Text(money.format(goal.saved) + " / " + money.format(goal.target), color = financialColor(goal.saved))
                             if (goal.deadline > 0L) Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
@@ -594,6 +615,9 @@ fun GoalsScreen(
                 Divider()
             }
         }
+    }
+    if (confirmBulkGoalDelete) {
+        AlertDialog(onDismissRequest = { confirmBulkGoalDelete = false }, title = { Text("Excluir metas selecionadas?") }, text = { Text("Serão excluídas ${selectedGoalIds.size} meta(s) e seus lançamentos.") }, confirmButton = { TextButton(onClick = { onDeleteMany(goals.filter { it.id in selectedGoalIds }); selectedGoalIds = emptySet(); selectingGoals = false; confirmBulkGoalDelete = false }) { Text("Excluir") } }, dismissButton = { TextButton(onClick = { confirmBulkGoalDelete = false }) { Text("Cancelar") } })
     }
     if (showMoneyDialog && selected != null) {
         val goal = selected!!
