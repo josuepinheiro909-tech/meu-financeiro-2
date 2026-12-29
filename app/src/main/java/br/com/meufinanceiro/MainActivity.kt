@@ -213,7 +213,7 @@ fun FinanceApp() {
                 ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
             },
             bottomBar = {
-                NavigationBar(containerColor = SurfaceDark) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
                     NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos") })
                     NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas") })
@@ -257,8 +257,8 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, money: NumberFo
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("MEU FINANCEIRO", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(20.dp))
-        Text("Saldo disponível", color = Color.LightGray)
-        Text(money.format(balance), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Text("Saldo disponível", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(money.format(balance), color = MaterialTheme.colorScheme.onSurface, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MiniCard("Entradas", money.format(transactions.filter { it.income }.sumOf { it.amount }), Green, Modifier.weight(1f))
@@ -267,7 +267,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, money: NumberFo
         Spacer(Modifier.height(24.dp))
         Text("Lançamentos recentes", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        if (transactions.isEmpty()) Text("Nenhum lançamento. Toque em + para começar.", color = Color.Gray)
+        if (transactions.isEmpty()) Text("Nenhum lançamento. Toque em + para começar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(transactions.take(8), key = { it.id }) { TransactionCard(it, money) { onEdit(it) } }
         }
@@ -276,18 +276,18 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, money: NumberFo
 
 @Composable
 fun MiniCard(title: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-        Column(Modifier.padding(14.dp)) { Text(title, color = Color.LightGray); Text(value, color = color, fontWeight = FontWeight.Bold) }
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp)) { Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(value, color = color, fontWeight = FontWeight.Bold) }
     }
 }
 
 @Composable
 fun TransactionCard(t: Transaction, money: NumberFormat, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+    Card(Modifier.fillMaxWidth().clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontWeight = FontWeight.SemiBold)
-                Text(t.category + " • " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(t.date)), color = Color.Gray, fontSize = 12.sp)
+                Text(t.category + " • " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(t.date)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             Text((if (t.income) "+" else "-") + money.format(t.amount), color = if (t.income) Green else Red, fontWeight = FontWeight.Bold)
         }
@@ -308,7 +308,7 @@ fun TransactionsScreen(items: List<Transaction>, money: NumberFormat, modifier: 
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { item ->
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         TransactionCard(item, money) { onEdit(item) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -339,10 +339,10 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
-        if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = Color.Gray)
+        if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(goals, key = { it.id }) { goal ->
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(goal.emoji, fontSize = 28.sp); Spacer(Modifier.width(10.dp))
@@ -397,7 +397,7 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
             text = { if (history.isEmpty()) Text("Ainda não há depósitos nesta meta.") else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(history, key = { it.id }) { deposit ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(deposit.date)), color = Color.Gray)
+                        Text(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(deposit.date)), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text((if (deposit.isWithdrawal) "−" else "+") + money.format(deposit.amount), color = if (deposit.isWithdrawal) Red else Green, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -430,15 +430,15 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
         Spacer(Modifier.height(8.dp))
         Text("Despesas por categoria", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(8.dp))
-        if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.", color = Color.Gray)
+        if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         byCategory.forEach { (category, total) -> SummaryCard(category, money.format(total), Red) }
     }
 }
 
 @Composable
 fun SummaryCard(title: String, value: String, color: Color) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-        Column(Modifier.padding(16.dp)) { Text(title, color = Color.LightGray); Text(value, color = color, fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(16.dp)) { Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(value, color = color, fontSize = 21.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -447,10 +447,10 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Backup e restauração", fontWeight = FontWeight.Bold)
-                Text("Salve seus lançamentos, metas e histórico em um arquivo JSON. Guarde uma cópia fora do aparelho.", color = Color.Gray, fontSize = 13.sp)
+                Text("Salve seus lançamentos, metas e histórico em um arquivo JSON. Guarde uma cópia fora do aparelho.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onExport) { Text("Salvar backup") }
                     OutlinedButton(onClick = onImport) { Text("Restaurar") }
@@ -458,16 +458,16 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
             }
         }
         Spacer(Modifier.height(12.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aparência", fontWeight = FontWeight.Bold)
-                Text("Escolha a cor principal do aplicativo.", color = Color.Gray, fontSize = 13.sp)
+                Text("Escolha a cor principal do aplicativo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Roxo", "Azul", "Verde", "Laranja").forEach { option ->
                         FilterChip(selected = accentName == option, onClick = { onAccentChange(option) }, label = { Text(option) })
                     }
                 }
-                Text("Tema do aplicativo", color = Color.LightGray, fontSize = 13.sp)
+                Text("Tema do aplicativo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Sistema", "Claro", "Escuro").forEach { option ->
                         FilterChip(selected = themeMode == option, onClick = { onThemeChange(option) }, label = { Text(option) })
@@ -483,8 +483,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
 
 @Composable
 fun SettingsRow(title: String, subtitle: String) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-        Column(Modifier.padding(16.dp)) { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Color.Gray, fontSize = 12.sp) }
+    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(16.dp)) { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
     }
 }
 
@@ -527,7 +527,7 @@ fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) 
                 OutlinedTextField(target, { target = it }, label = { Text("Valor desejado (R$)") }, singleLine = true, isError = !isMoneyInputValid(target), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos. Caracteres especiais não são permitidos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 OutlinedTextField(emoji, { emoji = it }, label = { Text("Emoji da meta") }, singleLine = true)
-                Text("Exemplos: 🏍️ 🏠 ✈️ 🎮 💻 ❤️", color = Color.Gray, fontSize = 12.sp)
+                Text("Exemplos: 🏍️ 🏠 ✈️ 🎮 💻 ❤️", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = {
