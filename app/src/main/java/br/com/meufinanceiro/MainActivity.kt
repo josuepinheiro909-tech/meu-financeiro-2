@@ -784,9 +784,8 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    val shown=if(chart.size<=8) chart.map{it.first} else listOf(chart.first().first,chart[chart.size/2].first,chart.last().first)
-                    shown.forEach { Text(it,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    chart.forEach { point -> Text(point.first,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1) }
                 }
                 if(firstTransaction==null) Text("Adicione um lançamento para iniciar o gráfico.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
