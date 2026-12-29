@@ -210,7 +210,7 @@ fun FinanceApp() {
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
     val accentColor = when (accentName) { "Azul" -> Color(0xFF64B5F6); "Verde" -> Color(0xFF65D6A1); "Laranja" -> Color(0xFFFFB74D); else -> Accent }
     val appBackground = when (backgroundName) {
-        "Preto" -> if (useDark) Color(0xFF08090C) else Color(0xFFF1F1F3)
+        "Grafite" -> if (useDark) Color(0xFF08090C) else Color(0xFFF1F1F3)
         "Azul" -> if (useDark) Color(0xFF101A2B) else Color(0xFFEEF4FA)
         "Verde" -> if (useDark) Color(0xFF101F1A) else Color(0xFFEEF6F0)
         "Areia" -> if (useDark) Color(0xFF211D17) else Color(0xFFF7F2E9)
@@ -268,7 +268,7 @@ fun FinanceApp() {
                 require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { goal -> goal.id == it.goalId } }) { "Histórico inválido." }
                 require(newRecurrences.all { it.title.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 && it.frequency in listOf("Diário", "Semanal", "Mensal") }) { "Recorrência inválida." }
                 val restoredAccent = root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }
-                val restoredBackground = root.optString("backgroundColor").takeIf { it in listOf("Padrão", "Preto", "Azul", "Verde", "Areia") }
+                val restoredBackground = root.optString("backgroundColor").takeIf { it in listOf("Padrão", "Grafite", "Azul", "Verde", "Areia") }
                 scope.launch {
                     try {
                         context.financeDataStore.edit { preferences ->
@@ -371,7 +371,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onGoalClick(goal) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${goal.emoji}  ${goal.title}", fontWeight = FontWeight.SemiBold)
+                        Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                         Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(top = 7.dp))
@@ -563,7 +563,7 @@ fun GoalsScreen(
                             if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                             Column(Modifier.weight(1f)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${goal.emoji}  ${goal.title}", fontWeight = FontWeight.Bold)
+                                Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                                 Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
                             }
                             LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -837,7 +837,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aparência", fontWeight = FontWeight.Bold)
-                Text("Escolha a cor principal do aplicativo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text("Personalize as cores do aplicativo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Roxo", "Azul", "Verde", "Laranja").forEach { option ->
                         FilterChip(selected = accentName == option, onClick = { onAccentChange(option) }, label = { Text(option) })
@@ -845,7 +845,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, accentName: String, onAccentCh
                 }
                 Text("Cor do fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Padrão", "Preto", "Azul", "Verde", "Areia").forEach { option ->
+                    listOf("Padrão", "Grafite", "Azul", "Verde", "Areia").forEach { option ->
                         FilterChip(selected = backgroundName == option, onClick = { onBackgroundChange(option) }, label = { Text(option) })
                     }
                 }
