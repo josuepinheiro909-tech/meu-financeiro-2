@@ -165,7 +165,7 @@ private fun decodeTransactions(raw: String?): List<Transaction> = try {
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
             Transaction(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
                 o.optString("category", "Geral"), o.optDouble("amount"), o.optBoolean("income"), o.optLong("date", System.currentTimeMillis()))
-        } }
+        } }.sortedByDescending { it.date }
     }
 } catch (_: Exception) { emptyList() }
 
@@ -313,7 +313,10 @@ fun FinanceApp() {
     val savedGoalQuickAmounts = remember(prefs[GOAL_QUICK_AMOUNTS_KEY]) { decodeCategories(prefs[GOAL_QUICK_AMOUNTS_KEY]).mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }.take(4) }
     val savedCategories = remember(prefs[CATEGORIES_KEY], prefs[TRANSACTIONS_KEY], prefs[HIDDEN_CATEGORIES_KEY]) {
         val hidden = decodeCategories(prefs[HIDDEN_CATEGORIES_KEY]).toSet()
-        (decodeCategories(prefs[CATEGORIES_KEY]) + decodeTransactions(prefs[TRANSACTIONS_KEY]).map { it.category }).map { it.trim() }.filter { it.isNotBlank() && it !in hidden }.distinct().sorted()
+        val lastUsed = decodeTransactions(prefs[TRANSACTIONS_KEY]).groupBy { it.category }.mapValues { (_, entries) -> entries.maxOfOrNull { it.date } ?: Long.MIN_VALUE }
+        (decodeCategories(prefs[CATEGORIES_KEY]) + lastUsed.keys).map { it.trim() }
+            .filter { it.isNotBlank() && it !in hidden }.distinct()
+            .sortedWith(compareByDescending<String> { lastUsed[it] ?: Long.MIN_VALUE }.thenBy { it.lowercase() })
     }
     val savedPinHash = prefs[PIN_HASH_KEY].orEmpty()
     var unlocked by remember { mutableStateOf(savedPinHash.isBlank()) }
@@ -1608,7 +1611,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                         val matchingCategories = suggestedCategories.filter { category.isNotBlank() && it.contains(category.trim(), ignoreCase = true) && !it.equals(category.trim(), ignoreCase = true) }.take(5)
                         val shown = if (matchingCategories.isNotEmpty()) matchingCategories else if (category.isBlank()) suggestedCategories.take(4) else emptyList()
                         if (shown.isNotEmpty()) {
-                            Text(if (matchingCategories.isNotEmpty()) "Sugestões parecidas" else "Categorias recentes", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Text(if (matchingCategories.isNotEmpty()) "Sugestões parecidas" else "Categorias sugeridas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 shown.forEach { suggestion -> FilterChip(selected = false, onClick = { category = suggestion }, label = { Text(suggestion, maxLines = 1) }) }
                             }
