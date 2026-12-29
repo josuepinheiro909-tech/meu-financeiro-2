@@ -1052,6 +1052,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     val requiredPerWeek = goals.sumOf { g -> if (g.deadline > now && g.target > g.saved) (g.target-g.saved) / ((((g.deadline-now)/86400000L+1+6)/7).coerceAtLeast(1)) else 0.0 }
     val requiredPerMonth = goals.sumOf { g -> if (g.target > g.saved) (g.target-g.saved) / (if (g.deadline > now) (((g.deadline-now)/86400000L+1+29)/30).coerceAtLeast(1) else 1) else 0.0 }
 
+    val chartScrollState = androidx.compose.foundation.rememberScrollState()
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
@@ -1073,7 +1074,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 val maxValue = (ranges.maxOfOrNull { maxOf(it.income, it.expenses) } ?: 0.0).coerceAtLeast(1.0)
                 val graphWidth = (ranges.size * 48).coerceAtLeast(300).dp
-                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(chartScrollState)) {
                     Canvas(
                         Modifier.width(graphWidth).height(190.dp).pointerInput(period, ranges.size) {
                             detectTapGestures { tap ->
@@ -1103,7 +1104,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(chartScrollState)) {
                     Row(Modifier.width(graphWidth)) {
                         ranges.forEach { bucket ->
                             Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
