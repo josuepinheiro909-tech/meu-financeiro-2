@@ -211,7 +211,7 @@ fun FinanceApp() {
     var showTransaction by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Transaction?>(null) }
     var showGoal by remember { mutableStateOf(false) }
-    var editingGoal by remember { mutableStateOf<Goal?>(null) }
+    var editingGoal by remember { mutableStateOf<Goal?>(null) }\n    var openGoalId by remember { mutableStateOf<String?>(null) }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
 
     fun saveTransactions(list: List<Transaction>) {
@@ -294,15 +294,15 @@ fun FinanceApp() {
             }
         ) { padding ->
             when (tab) {
-                0 -> HomeScreen(balance, transactions, money, Modifier.padding(padding)) { t -> editing = t; showTransaction = true }
+                0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
                 1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
-                2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), onMoveMoney = { goal, amount, withdrawal ->
+                2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal ->
                     if (amount > 0.0) {
                         saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal))
                         saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
                     }
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) },
-                    onEditGoal = { goal -> editingGoal = goal; showGoal = true })
+                    onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) })
                 3 -> ReportsScreen(transactions, goals, deposits, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } })
             }
@@ -336,25 +336,40 @@ fun FinanceApp() {
     }
 }
 
+
 @Composable
-fun HomeScreen(balance: Double, transactions: List<Transaction>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit) {
-    Column(modifier.fillMaxSize().padding(20.dp)) {
+fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goal>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onGoalClick: (Goal) -> Unit) {
+    Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("MEU FINANCEIRO", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
         Text("Saldo disponível", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(money.format(balance), color = financialColor(balance), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(20.dp))
+        Text(money.format(balance), color = financialColor(balance), fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MiniCard("Entradas", money.format(transactions.filter { it.income }.sumOf { it.amount }), Green, Modifier.weight(1f))
             MiniCard("Despesas", money.format(transactions.filter { !it.income }.sumOf { it.amount }), Red, Modifier.weight(1f))
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(18.dp))
+        Text("Minhas metas", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        if (goals.isEmpty()) Text("Suas metas aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        goals.forEach { goal ->
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onGoalClick(goal) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(goal.title, fontWeight = FontWeight.SemiBold)
+                        Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
+                    }
+                    LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(top = 7.dp))
+                    Text(money.format(goal.saved) + " de " + money.format(goal.target), color = financialColor(goal.saved), fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text("Lançamentos recentes", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         if (transactions.isEmpty()) Text("Nenhum lançamento. Toque em + para começar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(transactions.take(8), key = { it.id }) { TransactionCard(it, money) { onEdit(it) } }
-        }
+        else transactions.sortedByDescending { it.date }.take(3).forEach { t -> TransactionCard(t, money) { onEdit(t) } }
     }
 }
 
@@ -472,66 +487,116 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     }
 }
 
+
 @Composable
-fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier, onMoveMoney: (Goal, Double, Boolean) -> Unit, onDelete: (Goal) -> Unit, onEditGoal: (Goal) -> Unit) {
+fun GoalsScreen(
+    goals: List<Goal>,
+    deposits: List<GoalDeposit>,
+    money: NumberFormat,
+    modifier: Modifier = Modifier,
+    openGoalId: String?,
+    onOpenGoalHandled: () -> Unit,
+    onMoveMoney: (Goal, Double, Boolean) -> Unit,
+    onDelete: (Goal) -> Unit,
+    onEditGoal: (Goal) -> Unit,
+    onChangeDeadline: (Goal, Long) -> Unit
+) {
+    var selectedGoalId by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
     var withdrawal by remember { mutableStateOf(false) }
-    var deleteTarget by remember { mutableStateOf<Goal?>(null) }
-    var historyTarget by remember { mutableStateOf<Goal?>(null) }
+    var showMoneyDialog by remember { mutableStateOf(false) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
+    var showDeadlineDialog by remember { mutableStateOf(false) }
+    var deadlineText by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<Goal?>(null) }
+    LaunchedEffect(openGoalId) {
+        if (openGoalId != null) {
+            selectedGoalId = openGoalId
+            onOpenGoalHandled()
+        }
+    }
+    val currentGoal = goals.firstOrNull { it.id == selectedGoalId }
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(goals, key = { it.id }) { goal ->
-                Card(Modifier.fillMaxWidth().clickable { onEditGoal(goal) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(goal.emoji, fontSize = 28.sp); Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
+        if (currentGoal == null) {
+            Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(goals, key = { it.id }) { goal ->
+                    Card(Modifier.fillMaxWidth().clickable { selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(goal.title, fontWeight = FontWeight.Bold)
-                                Text(money.format(goal.saved) + " de " + money.format(goal.target), color = if (goal.saved < 0.0) Red else Color.Gray)
-                            Text("Valor adicionado: " + money.format(deposits.filter { it.goalId == goal.id && !it.isWithdrawal }.sumOf { it.amount }), color = Green, fontSize = 11.sp)
-                            Text("Valor retirado: " + money.format(deposits.filter { it.goalId == goal.id && it.isWithdrawal }.sumOf { it.amount }), color = Red, fontSize = 11.sp)
-                                val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
-                                if (goal.deadline > 0L) {
-
-                                    val daysLeft = ((goal.deadline - System.currentTimeMillis()) / 86400000L) + 1L
-                                    Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(goal.deadline)) + " • $daysLeft dias restantes", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                                    if (remaining <= 0.0) Text("Meta alcançada!", color = Green, fontSize = 11.sp)
-                                    else if (daysLeft > 0) {
-                                        val perDay = remaining / daysLeft
-                                        val perWeek = remaining / ((daysLeft + 6L) / 7L).coerceAtLeast(1L)
-                                        val monthParts = ((daysLeft + 29L) / 30L).coerceAtLeast(1L)
-                                        val perMonth = remaining / monthParts
-                                        Text("Guardar " + money.format(perDay) + "/dia • " + money.format(perWeek) + "/semana • " + money.format(perMonth) + "/mês", color = Accent, fontSize = 11.sp)
-                                    } else Text("Prazo encerrado. Recalcule o objetivo.", color = Red, fontSize = 11.sp)
-                                } else {
-                                    Text("Sem data limite", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                                    Text("Guardar " + money.format(remaining) + "/mês (valor restante total)", color = Accent, fontSize = 11.sp)
-                                }
+                                Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
                             }
+                            LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                            Text(money.format(goal.saved) + " / " + money.format(goal.target), color = financialColor(goal.saved))
+                            if (goal.deadline > 0L) Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                        Text(if (goal.saved >= goal.target) "100% concluído • excedente: ${money.format(goal.saved - goal.target)}" else "${((goal.saved / goal.target) * 100).toInt().coerceAtLeast(0)}% concluído", color = Accent, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { selected = goal; amount = ""; withdrawal = false }) { Text("Adicionar valor") }
-                            TextButton(onClick = { selected = goal; amount = ""; withdrawal = true }) { Text("Retirar valor") }
-                            TextButton(onClick = { historyTarget = goal }) { Text("Histórico") }
-                            TextButton(onClick = { onEditGoal(goal) }) { Text("Editar") }
-                            TextButton(onClick = { deleteTarget = goal }) { Text("Excluir", color = Red) }
-                        }
-
                     }
                 }
             }
+        } else {
+            val goal = currentGoal
+            val history = deposits.filter { it.goalId == goal.id }.sortedByDescending { it.date }
+            val added = history.filterNot { it.isWithdrawal }.sumOf { it.amount }
+            val removed = history.filter { it.isWithdrawal }.sumOf { it.amount }
+            val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
+            TextButton(onClick = { selectedGoalId = null }) { Text("‹ Todas as metas") }
+            Text(goal.title, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(money.format(goal.saved) + " de " + money.format(goal.target), color = financialColor(goal.saved), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            Text(if (goal.saved >= goal.target) "100% concluído • excedente: ${money.format(goal.saved-goal.target)}" else "${(goal.saved/goal.target*100).toInt().coerceAtLeast(0)}% concluído", color = Accent)
+            Spacer(Modifier.height(12.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(if (goal.deadline > 0L) "Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else "Prazo não definido", fontWeight = FontWeight.SemiBold)
+                    Text("Adicionado: ${money.format(added)}", color = Green, fontSize = 13.sp)
+                    Text("Retirado: ${money.format(removed)}", color = Red, fontSize = 13.sp)
+                    if (remaining <= 0.0) Text("Meta concluída!", color = Green)
+                    else if (goal.deadline > System.currentTimeMillis()) {
+                        val days = ((goal.deadline - System.currentTimeMillis()) / 86400000L + 1).coerceAtLeast(1)
+                        val weeks = ((days + 6) / 7).coerceAtLeast(1)
+                        val months = ((days + 29) / 30).coerceAtLeast(1)
+                        Text("Por dia: ${money.format(remaining / days)}", color = Accent, fontSize = 13.sp)
+                        Text("Por semana: ${money.format(remaining / weeks)}", color = Accent, fontSize = 13.sp)
+                        Text("Por mês: ${money.format(remaining / months)}", color = Accent, fontSize = 13.sp)
+                    } else {
+                        Text("Por mês: ${money.format(remaining)} (valor restante total)", color = Accent, fontSize = 13.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { selected = goal; amount = ""; withdrawal = false; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Adicionar") }
+                OutlinedButton(onClick = { selected = goal; amount = ""; withdrawal = true; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Retirar") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { onEditGoal(goal) }, modifier = Modifier.weight(1f)) { Text("Editar") }
+                OutlinedButton(onClick = { deadlineText = if (goal.deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else ""; showDeadlineDialog = true }, modifier = Modifier.weight(1f)) { Text("Alterar prazo") }
+            }
+            TextButton(onClick = { deleteTarget = goal }) { Text("Excluir meta", color = Red) }
+            Spacer(Modifier.height(8.dp))
+            Text("Lançamentos", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            if (history.isEmpty()) Text("Nenhum lançamento nesta meta.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else history.forEach { item ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (item.isWithdrawal) "Retirada" else "Adição", fontWeight = FontWeight.Medium)
+                        Text(SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale("pt","BR")).format(Date(item.date)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                    Text((if (item.isWithdrawal) "−" else "+") + money.format(item.amount), color = if (item.isWithdrawal) Red else Green, fontWeight = FontWeight.Bold)
+                }
+                Divider()
+            }
         }
     }
-    selected?.let { goal ->
-        AlertDialog(onDismissRequest = { selected = null; confirmNegativeWithdrawal = null }, title = { Text(if (withdrawal) "Retirar da meta" else "Adicionar à meta") },
+    if (showMoneyDialog && selected != null) {
+        val goal = selected!!
+        AlertDialog(onDismissRequest = { showMoneyDialog = false; confirmNegativeWithdrawal = null },
+            title = { Text(if (withdrawal) "Retirar" else "Adicionar") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
@@ -539,164 +604,179 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
             confirmButton = { TextButton(onClick = {
                 parseMoney(amount)?.let { value ->
                     if (withdrawal && goal.saved - value < 0.0) confirmNegativeWithdrawal = value
-                    else { onMoveMoney(goal, value, withdrawal); selected = null }
+                    else { onMoveMoney(goal, value, withdrawal); showMoneyDialog = false }
                 }
             }) { Text(if (withdrawal) "Retirar" else "Adicionar") } },
-            dismissButton = { TextButton(onClick = { selected = null; confirmNegativeWithdrawal = null }) { Text("Cancelar") } })
+            dismissButton = { TextButton(onClick = { showMoneyDialog = false }) { Text("Cancelar") } })
         confirmNegativeWithdrawal?.let { value ->
-            AlertDialog(
-                onDismissRequest = { confirmNegativeWithdrawal = null },
-                title = { Text("Confirmar saldo negativo?") },
-                text = { Text("Essa retirada deixará sua meta com saldo negativo de ${money.format(goal.saved - value)}. Deseja continuar?") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        onMoveMoney(goal, value, true)
-                        confirmNegativeWithdrawal = null
-                        selected = null
-                    }) { Text("Continuar") }
-                },
-                dismissButton = { TextButton(onClick = { confirmNegativeWithdrawal = null }) { Text("Cancelar") } }
-            )
+            AlertDialog(onDismissRequest = { confirmNegativeWithdrawal = null }, title = { Text("Confirmar saldo negativo?") },
+                text = { Text("Essa retirada deixará sua meta com saldo negativo de ${money.format(goal.saved-value)}. Deseja continuar?") },
+                confirmButton = { TextButton(onClick = { onMoveMoney(goal, value, true); confirmNegativeWithdrawal = null; showMoneyDialog = false }) { Text("Continuar") } },
+                dismissButton = { TextButton(onClick = { confirmNegativeWithdrawal = null }) { Text("Cancelar") } })
         }
     }
-    historyTarget?.let { goal ->
-        val history = deposits.filter { it.goalId == goal.id }.sortedByDescending { it.date }
-        AlertDialog(onDismissRequest = { historyTarget = null }, title = { Text("Histórico: ${goal.title}") },
-            text = { if (history.isEmpty()) Text("Ainda não há depósitos nesta meta.") else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(history, key = { it.id }) { deposit ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(deposit.date)), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text((if (deposit.isWithdrawal) "−" else "+") + money.format(deposit.amount), color = if (deposit.isWithdrawal) Red else Green, fontWeight = FontWeight.Bold)
-                    }
+    if (showDeadlineDialog && currentGoal != null) {
+        val goal = currentGoal
+        AlertDialog(onDismissRequest = { showDeadlineDialog = false }, title = { Text("Alterar prazo") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Escolha um prazo rápido ou informe uma data.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,1); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }) { Text("1 mês") }
+                    OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,3); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }) { Text("3 meses") }
                 }
+                OutlinedTextField(deadlineText, { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(8)
+                    deadlineText = when { digits.length <= 2 -> digits; digits.length <= 4 -> digits.take(2)+"/"+digits.drop(2); else -> digits.take(2)+"/"+digits.substring(2,4)+"/"+digits.drop(4) }
+                }, label = { Text("Escolher dia (DD/MM/AAAA)") }, placeholder = { Text("00/00/0000") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                TextButton(onClick = {
+                    val c = java.util.Calendar.getInstance()
+                    DatePickerDialog(context = LocalContext.current, onDateSet = { _, y, m, d ->
+                        deadlineText = String.format(Locale("pt","BR"), "%02d/%02d/%04d", d,m+1,y)
+                    }, year = c.get(java.util.Calendar.YEAR), month = c.get(java.util.Calendar.MONTH), dayOfMonth = c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                }) { Text("Abrir calendário") }
             } },
-            confirmButton = { TextButton(onClick = { historyTarget = null }) { Text("Fechar") } })
+            confirmButton = { TextButton(onClick = {
+                try {
+                    val parser = SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).apply { isLenient = false }
+                    val parsed = parser.parse(deadlineText)
+                    if (parsed != null) {
+                        val c = java.util.Calendar.getInstance().apply { time = parsed; set(java.util.Calendar.HOUR_OF_DAY,23); set(java.util.Calendar.MINUTE,59); set(java.util.Calendar.SECOND,59) }
+                        if (c.timeInMillis >= System.currentTimeMillis()) { onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }
+                    }
+                } catch (_: Exception) { }
+            }) { Text("Salvar prazo") } },
+            dismissButton = { TextButton(onClick = { onChangeDeadline(goal,0L); showDeadlineDialog = false }) { Text("Sem prazo") } })
     }
     deleteTarget?.let { goal ->
-        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") },
-            confirmButton = { TextButton(onClick = { onDelete(goal); deleteTarget = null }) { Text("Excluir") } },
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") }, text = { Text("Os lançamentos desta meta também serão excluídos.") },
+            confirmButton = { TextButton(onClick = { onDelete(goal); selectedGoalId = null; deleteTarget = null }) { Text("Excluir") } },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } })
     }
 }
+
 
 @Composable
 fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier) {
     val income = items.filter { it.income }.sumOf { it.amount }
     val expenses = items.filter { !it.income }.sumOf { it.amount }
-    val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
+    val goalEntries = deposits.filterNot { it.isWithdrawal }.sumOf { it.amount }
+    val goalExits = deposits.filter { it.isWithdrawal }.sumOf { it.amount }
+    val positiveGoals = goals.sumOf { it.saved.coerceAtLeast(0.0) }
+    val negativeGoals = goals.sumOf { it.saved.coerceAtMost(0.0) }
+    val totalSaved = goals.sumOf { it.saved }
+    val totalTarget = goals.sumOf { it.target }
+    val byCategory = (items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } } +
+        deposits.filter { it.isWithdrawal }.groupBy { d -> "Retirada: " + (goals.firstOrNull { it.id == d.goalId }?.title ?: "Meta") }.mapValues { e -> e.value.sumOf { it.amount } })
+        .toList().sortedByDescending { it.second }
     val now = System.currentTimeMillis()
-    val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
-
-    var period by remember { mutableStateOf("Diário") }
-    val buckets = when (period) {
-        "Semanal" -> (5 downTo 0).map { offset ->
-            val c = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek); add(java.util.Calendar.WEEK_OF_YEAR, -offset) }
-            c.timeInMillis
+    val firstTransaction = items.minOfOrNull { it.date }
+    var period by remember { mutableStateOf("Horas") }
+    val chartPoints: List<Pair<Long, Double>> = when (period) {
+        "Horas" -> {
+            val start = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0) }.timeInMillis
+            val today = items.filter { it.date >= start && it.date <= now }.sortedBy { it.date }
+            var running = 0.0
+            today.map { t -> running += if (t.income) t.amount else -t.amount; t.date to running }
         }
-        "Mensal" -> (5 downTo 0).map { offset ->
-            val c = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_MONTH, 1); add(java.util.Calendar.MONTH, -offset) }
-            c.timeInMillis
+        "Dias" -> {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0) }
+            (6 downTo 0).mapNotNull { offset ->
+                val c = (cal.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR,-offset) }
+                val start = c.timeInMillis
+                val end = (c.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR,1) }.timeInMillis
+                if (firstTransaction != null && end <= firstTransaction) null else start to items.filter { it.date >= start && it.date < end }.sumOf { if (it.income) it.amount else -it.amount }
+            }
         }
-        else -> (6 downTo 0).map { offset ->
-            val c = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0); add(java.util.Calendar.DAY_OF_YEAR, -offset) }
-            c.timeInMillis
+        "Semanal", "Mensal" -> {
+            val isWeek = period == "Semanal"
+            (5 downTo 0).mapNotNull { offset ->
+                val c = java.util.Calendar.getInstance().apply { timeInMillis = now
+                    if (isWeek) { set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek); set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0); add(java.util.Calendar.WEEK_OF_YEAR,-offset) }
+                    else { set(java.util.Calendar.DAY_OF_MONTH,1); set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0); add(java.util.Calendar.MONTH,-offset) }
+                }
+                val start = c.timeInMillis
+                val end = (c.clone() as java.util.Calendar).apply { if (isWeek) add(java.util.Calendar.WEEK_OF_YEAR,1) else add(java.util.Calendar.MONTH,1) }.timeInMillis
+                if (firstTransaction != null && end <= firstTransaction) null else start to items.filter { it.date >= start && it.date < end }.sumOf { if (it.income) it.amount else -it.amount }
+            }
         }
+        else -> emptyList()
     }
-    val chartPoints: List<Pair<Long, Double>> = if (period == "Diário") {
-        val todayItems = items.filter { it.date >= dayStart && it.date <= now }.sortedBy { it.date }
-        var running = 0.0
-        listOf(dayStart to 0.0) + todayItems.map { t ->
-            running += if (t.income) t.amount else -t.amount
-            t.date to running
-        }
-    } else {
-        buckets.map { startTime ->
-            val c = java.util.Calendar.getInstance().apply { timeInMillis = startTime }
-            val end = (c.clone() as java.util.Calendar).apply {
-                if (period == "Semanal") add(java.util.Calendar.WEEK_OF_YEAR, 1) else add(java.util.Calendar.MONTH, 1)
-            }.timeInMillis
-            val net = items.filter { it.date >= startTime && it.date < end }.sumOf { if (it.income) it.amount else -it.amount }
-            startTime to net
-        }
-    }
-    val labels = chartPoints.map { (time, _) ->
-        SimpleDateFormat(if (period == "Diário") "HH:mm" else if (period == "Semanal") "dd/MM" else "MMM", Locale("pt", "BR")).format(Date(time))
-    }
+    val labels = chartPoints.map { (time, _) -> SimpleDateFormat(when(period) { "Horas" -> "HH:mm"; "Dias" -> "dd/MM"; "Semanal" -> "dd/MM"; else -> "MMM" }, Locale("pt","BR")).format(Date(time)) }
+    val requiredPerDay = goals.sumOf { g -> if (g.deadline > now && g.target > g.saved) (g.target-g.saved) / (((g.deadline-now)/86400000L+1).coerceAtLeast(1)) else 0.0 }
+    val requiredPerWeek = goals.sumOf { g -> if (g.deadline > now && g.target > g.saved) (g.target-g.saved) / ((((g.deadline-now)/86400000L+1+6)/7).coerceAtLeast(1)) else 0.0 }
+    val requiredPerMonth = goals.sumOf { g -> if (g.target > g.saved) (g.target-g.saved) / (if (g.deadline > now) (((g.deadline-now)/86400000L+1+29)/30).coerceAtLeast(1) else 1) else 0.0 }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        Text("Movimentação financeira", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 10.dp)) {
-            listOf("Diário", "Semanal", "Mensal").forEach { option ->
-                FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option) })
-            }
+        Spacer(Modifier.height(10.dp))
+        SummaryCard("Total de entradas", money.format(income), Green)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            listOf("Horas","Dias","Semanal","Mensal").forEach { option -> FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option) }) }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text(if (period == "Diário") "Variação do saldo ao longo do dia" else "Resultado líquido de cada período", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(when(period) { "Horas" -> "Variação do saldo por horário"; "Dias" -> "Resultado de cada dia"; "Semanal" -> "Resultado de cada semana"; else -> "Resultado de cada mês" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Canvas(Modifier.fillMaxWidth().height(170.dp)) {
                     if (chartPoints.isNotEmpty()) {
                         val ys = chartPoints.map { it.second.toFloat() }
                         val low = minOf(0f, ys.minOrNull() ?: 0f)
                         val high = maxOf(0f, ys.maxOrNull() ?: 0f)
-                        val range = (high - low).coerceAtLeast(1f)
+                        val range = (high-low).coerceAtLeast(1f)
                         val pad = 12.dp.toPx()
-                        val plotHeight = size.height - pad * 2
-                        val points = chartPoints.mapIndexed { index, pair ->
-                            val x = if (chartPoints.size == 1) size.width / 2f else index * size.width / (chartPoints.size - 1)
-                            val y = size.height - pad - ((pair.second.toFloat() - low) / range) * plotHeight
-                            Offset(x, y)
+                        val plotHeight = size.height-pad*2
+                        val points = chartPoints.mapIndexed { i,p ->
+                            val x = if (chartPoints.size == 1) size.width/2f else i*size.width/(chartPoints.size-1)
+                            val y = size.height-pad-((p.second.toFloat()-low)/range)*plotHeight
+                            Offset(x,y)
                         }
-                        if (low <= 0f && high >= 0f) {
-                            val zeroY = size.height - pad - ((0f - low) / range) * plotHeight
-                            drawLine(Color.Gray.copy(alpha = 0.55f), Offset(0f, zeroY), Offset(size.width, zeroY), strokeWidth = 1.dp.toPx())
-                        }
-                        for (index in 0 until points.size - 1) {
-                            val up = chartPoints[index + 1].second >= chartPoints[index].second
-                            drawLine(if (up) Green else Red, points[index], points[index + 1], strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-                        }
-                        points.forEachIndexed { index, point ->
-                            drawCircle(if (chartPoints[index].second >= 0) Green else Red, radius = 3.5.dp.toPx(), center = point)
+                        val zeroY = size.height-pad-((0f-low)/range)*plotHeight
+                        drawLine(Color.Gray.copy(alpha=.65f), Offset(0f,zeroY), Offset(size.width,zeroY), strokeWidth=1.dp.toPx())
+                        points.forEachIndexed { i,p ->
+                            if (i>0) {
+                                val previous = points[i-1]
+                                val a = chartPoints[i-1].second
+                                val b = chartPoints[i].second
+                                val color = when { a==b && b==0.0 -> Color.Gray; b>a -> Green; b<a -> Red; else -> Color.Gray }
+                                drawLine(color,previous,p,strokeWidth=3.dp.toPx(),cap=StrokeCap.Round)
+                            }
+                            drawCircle(when { chartPoints[i].second>0 -> Green; chartPoints[i].second<0 -> Red; else -> Color.Gray },3.5.dp.toPx(),p)
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    if (labels.size <= 8) labels.forEach { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    else listOf(labels.first(), labels[labels.size / 2], labels.last()).forEach { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (labels.size<=8) labels.forEach { Text(it,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+                    else listOf(labels.first(),labels[labels.size/2],labels.last()).forEach { Text(it,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                Spacer(Modifier.height(6.dp))
-                if (period == "Diário") {
-                    val todayMovements = items.filter { it.date >= dayStart && it.date <= now }.sortedBy { it.date }
-                    if (todayMovements.isEmpty()) Text("Nenhuma movimentação hoje. Os horários aparecerão aqui quando houver lançamentos.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else todayMovements.forEach { t ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(t.date)) + " • " + t.title, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text((if (t.income) "+" else "−") + money.format(t.amount), fontSize = 11.sp, color = if (t.income) Green else Red)
-                        }
+                if (chartPoints.isEmpty()) Text("Ainda não há lançamentos neste período.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if (period=="Horas") items.filter { it.date >= (java.util.Calendar.getInstance().apply { timeInMillis=now; set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0) }.timeInMillis) }.sortedBy { it.date }.forEach { t ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text(SimpleDateFormat("HH:mm",Locale("pt","BR")).format(Date(t.date))+" • "+t.title,fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text((if(t.income) "+" else "−")+money.format(t.amount),fontSize=11.sp,color=if(t.income) Green else Red)
                     }
-                } else Text("Verde: saldo aumentou • Vermelho: saldo diminuiu", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        SummaryCard("Total de entradas", money.format(income), Green)
-        SummaryCard("Total de despesas", money.format(expenses), Red)
-        SummaryCard("Saldo", money.format(income - expenses), financialColor(income - expenses))
-        SummaryCard("Quantidade de lançamentos", items.size.toString(), Accent)
-        Text("Metas financeiras", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        SummaryCard("Metas criadas", goals.size.toString(), Accent)
-        Text("Saldo por meta", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        goals.forEach { goal ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(goal.title, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money.format(goal.saved), color = financialColor(goal.saved), fontWeight = FontWeight.SemiBold)
-            }
-        }
-        SummaryCard("Total acumulado", money.format(goals.sumOf { it.saved }), financialColor(goals.sumOf { it.saved }))
+        Spacer(Modifier.height(12.dp))
+        SummaryCard("Total de despesas",money.format(expenses),Red)
+        SummaryCard("Saldo",money.format(income-expenses),financialColor(income-expenses))
+        SummaryCard("Lançamentos",items.size.toString(),Accent)
         Spacer(Modifier.height(8.dp))
-        Text("Despesas por categoria", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Metas",fontSize=19.sp,fontWeight=FontWeight.Bold)
+        SummaryCard("Metas criadas",goals.size.toString(),Accent)
+        SummaryCard("Entradas das metas",money.format(goalEntries),Green)
+        SummaryCard("Saídas das metas",money.format(goalExits),Red)
+        SummaryCard("Guardar por dia",money.format(requiredPerDay),Accent)
+        SummaryCard("Guardar por semana",money.format(requiredPerWeek),Accent)
+        SummaryCard("Guardar por mês",money.format(requiredPerMonth),Accent)
+        SummaryCard("Total positivo das metas",money.format(positiveGoals),Green)
+        SummaryCard("Total negativo das metas",money.format(negativeGoals),Red)
+        SummaryCard("Total das metas",money.format(totalTarget),Accent)
+        SummaryCard("Total acumulado das metas",money.format(totalSaved),financialColor(totalSaved))
+        SummaryCard("Lançamentos das metas",deposits.size.toString(),Accent)
         Spacer(Modifier.height(8.dp))
-        if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        byCategory.forEach { (category, total) -> SummaryCard(category, money.format(total), Red) }
+        Text("Despesas por categoria",fontSize=19.sp,fontWeight=FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        byCategory.forEach { (category,total) -> SummaryCard(category,money.format(total),Red) }
     }
 }
 
@@ -812,35 +892,19 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
 
+
 @Composable
 fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, String, Long) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
-    var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
-    var deadline by remember(existing?.id) { mutableLongStateOf(existing?.deadline ?: 0L) }
-    val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Nome da meta") }, singleLine = true)
-                OutlinedTextField(target, { target = it }, label = { Text("Valor desejado (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(target), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos. Caracteres especiais não são permitidos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                OutlinedTextField(emoji, { emoji = it }, label = { Text("Emoji da meta") }, singleLine = true)
-                Text(if (deadline == 0L) "Data limite: sem prazo definido" else "Data limite: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(deadline)), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        val c = java.util.Calendar.getInstance()
-                        DatePickerDialog(context, { _, year, month, day -> c.set(year, month, day, 23, 59, 59); deadline = c.timeInMillis },
-                            c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
-                    }) { Text("Definir prazo") }
-                    if (deadline != 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
-                }
-                Text("Exemplos: 🏍️ 🏠 ✈️ 🎮 💻 ❤️", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            }
-        },
-        confirmButton = { TextButton(onClick = {
-            val value = parseMoney(target)
-            if (title.isNotBlank() && value != null) onSave(title.trim(), value, emoji.ifBlank { "🎯" }, deadline)
-        }) { Text(if (existing == null) "Criar meta" else "Salvar alterações") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(title,{title=it},label={Text("Nome da meta")},singleLine=true)
+            OutlinedTextField(target,{target=it},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
+            if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+            Text("O prazo pode ser definido dentro da meta.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
+        } },
+        confirmButton={ TextButton(onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,existing?.emoji ?: "🎯",existing?.deadline ?: 0L) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
+        dismissButton={ TextButton(onClick=onDismiss) { Text("Cancelar") } })
 }
+
