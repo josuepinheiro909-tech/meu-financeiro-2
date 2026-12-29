@@ -997,6 +997,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Saldo por período", fontWeight = FontWeight.SemiBold)
                 Text(when(period) { "Horas" -> "Cada barra representa uma hora de hoje"; "Dias" -> "Resultado de cada dia deste mês"; "Semanas" -> "Resultado em períodos de 7 dias"; else -> "Resultado de cada mês deste ano" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                val graphAxisColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                     val graphWidth = (chart.size * 42).coerceAtLeast(300).dp
                     Canvas(Modifier.width(graphWidth).height(190.dp)) {
@@ -1012,7 +1013,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                                 val y = pad + plotHeight * fraction / 4f
                                 drawLine(Color.Gray.copy(alpha = 0.18f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
                             }
-                            drawLine(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), Offset(0f, zeroY), Offset(size.width, zeroY), strokeWidth = 1.5.dp.toPx())
+                            drawLine(graphAxisColor, Offset(0f, zeroY), Offset(size.width, zeroY), strokeWidth = 1.5.dp.toPx())
                             val slot = size.width / chart.size
                             val barWidth = (slot * 0.58f).coerceAtLeast(3.dp.toPx())
                             chart.forEachIndexed { index, point ->
