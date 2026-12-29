@@ -442,7 +442,7 @@ fun FinanceApp() {
                     saveDeposits(deposits.filterNot { it.goalId in ids })
                     scope.launch { context.financeDataStore.edit { pref -> pref[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(pref[RECURRENCES_KEY]).filterNot { it.goalId in ids }) } }
                 },
-                    onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true })
+                    onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true }, onReorderGoals = { reordered -> saveGoals(reordered) })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
                 }
@@ -523,7 +523,7 @@ fun FinanceApp() {
             }
         }
         if (showGoal) {
-            GoalDialog(existing = editingGoal, onDismiss = { showGoal = false; editingGoal = null }) { title, target, emoji, deadline, group ->
+            GoalDialog(existing = editingGoal, existingGroups = goals.map { it.group.trim() }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showGoal = false; editingGoal = null }) { title, target, emoji, deadline, group ->
                 val oldGoal = editingGoal
                 if (oldGoal == null) saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji, deadline, group))
                 else saveGoals(goals.map { if (it.id == oldGoal.id) it.copy(title = title, target = target, emoji = emoji, deadline = deadline, group = group) else it })
@@ -733,7 +733,8 @@ fun GoalsScreen(
     onDeleteMany: (List<Goal>) -> Unit,
     onEditGoal: (Goal) -> Unit,
     onChangeDeadline: (Goal, Long) -> Unit,
-    onAddGoal: () -> Unit
+    onAddGoal: () -> Unit,
+    onReorderGoals: (List<Goal>) -> Unit
 ) {
     var selectedGoalId by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Goal?>(null) }
@@ -754,6 +755,7 @@ fun GoalsScreen(
     var goalOrder by remember { mutableStateOf("Personalizada") }
     var selectedGoalIds by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkGoalDelete by remember { mutableStateOf(false) }
+    var collapsedGoalGroups by remember { mutableStateOf(setOf<String>()) }
     val context = LocalContext.current
     var invalidDeadline by remember { mutableStateOf(false) }
     LaunchedEffect(openGoalId) {
@@ -789,7 +791,6 @@ fun GoalsScreen(
             Spacer(Modifier.height(8.dp))
             if (goals.isEmpty()) Text("Crie sua primeira meta tocando no botão +.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             val groupedGoals = orderedGoals.groupBy { it.group.trim().ifBlank { "Sem grupo" } }
-            var collapsedGoalGroups by remember { mutableStateOf(setOf<String>()) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 groupedGoals.forEach { (groupName, groupItems) ->
                     item(key = "group-$groupName") {
@@ -889,6 +890,11 @@ fun GoalsScreen(
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(movementTitle, { movementTitle = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 20, 50).forEach { extra ->
+                        OutlinedButton(onClick = { amount = moneyInput((parseMoney(amount) ?: 0.0) + extra) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text("+$extra", maxLines = 1) }
+                    }
+                }
                 if (!isMoneyInputValid(amount)) Text("Digite somente números.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
@@ -1253,7 +1259,7 @@ fun SettingsScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Segurança", fontWeight = FontWeight.Bold)
-                Text(if (pinEnabled) "Bloqueio por PIN ativado." else "Proteja a abertura do aplicativo com um PIN de 4 a 8 números.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text(if (pinEnabled) "Bloqueio por PIN ativado." else "Proteja a abertura do aplicativo com um PIN de 1 a 10 números.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { pinValue = ""; pinConfirm = ""; pinError = ""; showPinDialog = true }) { Text(if (pinEnabled) "Alterar PIN" else "Criar PIN") }
                     if (pinEnabled) OutlinedButton(onClick = { onSetPin(null) }) { Text("Desativar") }
@@ -1267,11 +1273,11 @@ fun SettingsScreen(
     if (showPinDialog) {
         AlertDialog(onDismissRequest = { showPinDialog = false }, title = { Text(if (pinEnabled) "Alterar PIN" else "Criar PIN") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(pinValue, { pinValue = it.filter(Char::isDigit).take(8) }, label = { Text("Novo PIN (4 a 8 números)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                OutlinedTextField(pinConfirm, { pinConfirm = it.filter(Char::isDigit).take(8) }, label = { Text("Confirmar PIN") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                OutlinedTextField(pinValue, { pinValue = it.filter(Char::isDigit).take(10) }, label = { Text("Novo PIN (1 a 10 números)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                OutlinedTextField(pinConfirm, { pinConfirm = it.filter(Char::isDigit).take(10) }, label = { Text("Confirmar PIN") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
                 if (pinError.isNotBlank()) Text(pinError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
-            confirmButton = { TextButton(onClick = { if (pinValue.length !in 4..8) pinError = "Use de 4 a 8 números." else if (pinValue != pinConfirm) pinError = "Os PINs não coincidem." else { onSetPin(pinValue); showPinDialog = false } }) { Text("Salvar PIN") } },
+            confirmButton = { TextButton(onClick = { if (pinValue.length !in 1..10) pinError = "Use de 1 a 10 números." else if (pinValue != pinConfirm) pinError = "Os PINs não coincidem." else { onSetPin(pinValue); showPinDialog = false } }) { Text("Salvar PIN") } },
             dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancelar") } })
     }
     if (paletteTarget == "opacity") {
@@ -1328,10 +1334,10 @@ fun PinLockScreen(onUnlock: (String) -> Unit) {
         Spacer(Modifier.height(10.dp))
         Text("Digite seu PIN para continuar", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
-        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = false }, label = { Text("PIN") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(10); error = false }, label = { Text("PIN") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
         if (error) Text("PIN incorreto. Tente novamente.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        Button(onClick = { if (pin.length in 4..8) { onUnlock(pin); error = true; pin = "" } }, enabled = pin.length in 4..8) { Text("Desbloquear") }
+        Button(onClick = { if (pin.length in 1..10) { onUnlock(pin); error = true; pin = "" } }, enabled = pin.length in 1..10) { Text("Desbloquear") }
     }
 }
 
@@ -1379,8 +1385,8 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     if (goals.isEmpty()) Text("Crie uma meta antes de fazer um lançamento nela.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 } else {
                 OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, placeholder = { Text("Ex.: Alimentação") }, singleLine = true)
-                if (suggestedCategories.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    suggestedCategories.forEach { suggestion -> FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion) }) }
+                if (suggestedCategories.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    suggestedCategories.take(3).forEach { suggestion -> FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion, maxLines = 1) }) }
                 }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
@@ -1424,7 +1430,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
 
 
 @Composable
-fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, String, Long, String) -> Unit) {
+fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> Unit, onSave: (String, Double, String, Long, String) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
     var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
@@ -1434,8 +1440,14 @@ fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, 
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(title,{title=it},label={Text("Nome da meta")},singleLine=true)
-            OutlinedTextField(group, { group = it }, label = { Text("Grupo (opcional)") }, placeholder = { Text("Ex.: Projetos, Casa, Viagens") }, singleLine = true)
-            Text("Metas com o mesmo grupo ficam organizadas juntas.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            OutlinedTextField(group, { group = it }, label = { Text("Criar ou escolher grupo") }, placeholder = { Text("Ex.: Projetos, Casa, Viagens") }, singleLine = true)
+            if (existingGroups.isNotEmpty()) {
+                Text("Grupos existentes", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    existingGroups.forEach { name -> FilterChip(selected = group == name, onClick = { group = name }, label = { Text(name) }) }
+                }
+            }
+            Text("Digite um nome novo para criar um grupo ou escolha um existente.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Text("Escolha um símbolo ou digite um do seu teclado", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Símbolo personalizado") }, singleLine = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
