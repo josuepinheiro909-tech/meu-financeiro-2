@@ -243,6 +243,25 @@ private fun normalizeGoalTransferTransactions(
     return normalized
 }
 
+private fun removeGoalHistoryTransactions(transactions: List<Transaction>, deposits: List<GoalDeposit>): List<Transaction> {
+    val unmatched = deposits.toMutableList()
+    val removedIds = mutableSetOf<String>()
+    transactions.forEach { item ->
+        val index = unmatched.indexOfFirst { deposit ->
+            val expectedTitle = deposit.title.ifBlank { if (deposit.isWithdrawal) "Retirada" else "Adição" }
+            item.category.startsWith("Meta:", ignoreCase = true) &&
+                item.amount == deposit.amount &&
+                item.date == deposit.date &&
+                item.title == expectedTitle
+        }
+        if (index >= 0) {
+            removedIds.add(item.id)
+            unmatched.removeAt(index)
+        }
+    }
+    return transactions.filterNot { it.id in removedIds }
+}
+
 private fun transactionsWithGoalHistory(
     transactions: List<Transaction>,
     goals: List<Goal>,
@@ -396,6 +415,23 @@ fun FinanceApp() {
         }
     }
 
+    fun deleteGoals(goalIds: Set<String>) {
+        if (goalIds.isEmpty()) return
+        scope.launch {
+            context.financeDataStore.edit { preferences ->
+                val currentGoals = decodeGoals(preferences[GOALS_KEY])
+                val currentDeposits = decodeGoalDeposits(preferences[GOAL_DEPOSITS_KEY])
+                val removedDeposits = currentDeposits.filter { it.goalId in goalIds }
+                val currentTransactions = decodeTransactions(preferences[TRANSACTIONS_KEY])
+                val currentRecurrences = decodeRecurrences(preferences[RECURRENCES_KEY])
+                preferences[GOALS_KEY] = encodeGoals(currentGoals.filterNot { it.id in goalIds })
+                preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(currentDeposits.filterNot { it.goalId in goalIds })
+                preferences[TRANSACTIONS_KEY] = encodeTransactions(removeGoalHistoryTransactions(currentTransactions, removedDeposits))
+                preferences[RECURRENCES_KEY] = encodeRecurrences(currentRecurrences.filterNot { it.goalId in goalIds })
+            }
+        }
+    }
+
     LaunchedEffect(prefs[GOAL_DEPOSITS_KEY], prefs[TRANSACTIONS_KEY]) {
         val normalized = normalizeGoalTransferTransactions(transactions, deposits)
         if (normalized != transactions) {
@@ -523,14 +559,9 @@ fun FinanceApp() {
                         pref[RECURRENCES_KEY] = encodeRecurrences(current + RecurringTransaction(UUID.randomUUID().toString(), title, "Meta", amount, !withdrawal, frequency, System.currentTimeMillis(), goal.id))
                     } }
                 }, onDelete = { goal ->
-                    saveGoals(goals.filterNot { it.id == goal.id })
-                    saveDeposits(deposits.filterNot { it.goalId == goal.id })
-                    scope.launch { context.financeDataStore.edit { pref -> pref[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(pref[RECURRENCES_KEY]).filterNot { it.goalId == goal.id }) } }
+                    deleteGoals(setOf(goal.id))
                 }, onDeleteMany = { selected ->
-                    val ids = selected.map { it.id }.toSet()
-                    saveGoals(goals.filterNot { it.id in ids })
-                    saveDeposits(deposits.filterNot { it.goalId in ids })
-                    scope.launch { context.financeDataStore.edit { pref -> pref[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(pref[RECURRENCES_KEY]).filterNot { it.goalId in ids }) } }
+                    deleteGoals(selected.map { it.id }.toSet())
                 },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true }, onReorderGoals = { reordered -> saveGoals(reordered) })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
@@ -698,13 +729,13 @@ fun MiniCard(title: String, value: String, color: Color, modifier: Modifier = Mo
 }
 
 @Composable
-fun TransactionCard(t: Transaction, money: NumberFormat, selected: Boolean = false, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
+fun TransactionCard(t: Transaction, money: NumberFormat, selected: Boolean = false, readOnly: Boolean = false, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(enabled = !readOnly) { onClick() }, colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selecionado", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontWeight = FontWeight.SemiBold)
-                Text(t.category + " • " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(t.date)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(t.category + " • " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(t.date)) + if (readOnly) " • gerenciado na meta" else "", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             Text((if (t.income) "+" else "-") + money.format(t.amount), color = if (t.income) Green else Red, fontWeight = FontWeight.Bold)
         }
@@ -722,12 +753,14 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     var selectedTransactionIds by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
+    val ordinaryItems = items.filterNot { it.category.startsWith("Meta:", ignoreCase = true) }
     val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }.filter { item ->
         val q = searchText.trim().lowercase()
         q.isBlank() || item.title.lowercase().contains(q) || item.category.lowercase().contains(q) ||
             money.format(item.amount).lowercase().contains(q) || item.amount.toString().contains(q) ||
             SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(item.date)).contains(q)
     }
+    val selectableFiltered = filtered.filterNot { it.category.startsWith("Meta:", ignoreCase = true) }
     BackHandler(enabled = selectingTransactions) { selectingTransactions = false; selectedTransactionIds = emptySet() }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Column(Modifier.fillMaxWidth()) {
@@ -741,9 +774,9 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                     }
                 } else {
                     OutlinedButton(onClick = {
-                        val visibleIds = filtered.map { it.id }.toSet()
+                        val visibleIds = selectableFiltered.map { it.id }.toSet()
                         selectedTransactionIds = if (visibleIds.isNotEmpty() && visibleIds.all { it in selectedTransactionIds }) selectedTransactionIds - visibleIds else selectedTransactionIds + visibleIds
-                    }, modifier = Modifier.weight(1f)) { Text(if (filtered.isNotEmpty() && filtered.all { it.id in selectedTransactionIds }) "Desmarcar todos" else "Selecionar todos") }
+                    }, modifier = Modifier.weight(1f)) { Text(if (selectableFiltered.isNotEmpty() && selectableFiltered.all { it.id in selectedTransactionIds }) "Desmarcar todos" else "Selecionar todos") }
                     OutlinedButton(onClick = { selectingTransactions = false; selectedTransactionIds = emptySet() }, modifier = Modifier.weight(1f)) { Text("Cancelar") }
                     OutlinedButton(onClick = { confirmBulkDelete = true }, enabled = selectedTransactionIds.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Excluir (${selectedTransactionIds.size})", color = Red) }
                 }
@@ -775,7 +808,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { item ->
-                TransactionCard(item, money, selected = selectingTransactions && item.id in selectedTransactionIds) {
+                TransactionCard(item, money, selected = selectingTransactions && item.id in selectedTransactionIds, readOnly = item.category.startsWith("Meta:", ignoreCase = true)) {
                     if (selectingTransactions) selectedTransactionIds = if (item.id in selectedTransactionIds) selectedTransactionIds - item.id else selectedTransactionIds + item.id
                     else onEdit(item)
                 }
@@ -785,9 +818,9 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     if (showEditPicker) {
         AlertDialog(onDismissRequest = { showEditPicker = false }, title = { Text("Escolher lançamento para editar") },
             text = {
-                if (items.isEmpty()) Text("Não há lançamentos para editar.")
+                if (ordinaryItems.isEmpty()) Text("Não há lançamentos comuns para editar. Movimentações de metas são gerenciadas na própria meta.")
                 else LazyColumn {
-                    items(items, key = { "edit_" + it.id }) { item ->
+                    items(ordinaryItems, key = { "edit_" + it.id }) { item ->
                         TextButton(onClick = { onEdit(item); showEditPicker = false }, modifier = Modifier.fillMaxWidth()) {
                             Text((if (item.income) "Entrada • " else "Despesa • ") + item.title + " • " + money.format(item.amount))
                         }
@@ -802,9 +835,9 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     if (showDeletePicker) {
         AlertDialog(onDismissRequest = { showDeletePicker = false }, title = { Text("Escolher o que excluir") },
             text = {
-                if (items.isEmpty() && recurrences.isEmpty()) Text("Não há lançamentos ou repetições para excluir.")
+                if (ordinaryItems.isEmpty() && recurrences.isEmpty()) Text("Não há lançamentos comuns ou repetições para excluir.")
                 else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(items, key = { "tx_" + it.id }) { item ->
+                    items(ordinaryItems, key = { "tx_" + it.id }) { item ->
                         TextButton(onClick = { confirmDelete = item; showDeletePicker = false }, modifier = Modifier.fillMaxWidth()) {
                             Text((if (item.income) "Entrada • " else "Despesa • ") + item.title + " • " + money.format(item.amount))
                         }
