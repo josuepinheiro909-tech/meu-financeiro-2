@@ -317,7 +317,7 @@ fun FinanceApp() {
                     }
                 }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) }, onDeleteMany = { selected -> val ids = selected.map { it.id }.toSet(); saveGoals(goals.filterNot { it.id in ids }); saveDeposits(deposits.filterNot { it.goalId in ids }) },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) })
-                3 -> ReportsScreen(transactions, goals, deposits, money, Modifier.padding(padding))
+                3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } })
             }
         }
@@ -698,7 +698,7 @@ fun GoalsScreen(
 
 
 @Composable
-fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier) {
+fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberFormat, modifier: Modifier = Modifier) {
     val income = items.filter { it.income }.sumOf { it.amount }
     val expenses = items.filter { !it.income }.sumOf { it.amount }
     val totalSaved = goals.sumOf { it.saved }
