@@ -292,7 +292,7 @@ fun FinanceApp() {
         ) { padding ->
             when (tab) {
                 0 -> HomeScreen(balance, transactions, money, Modifier.padding(padding)) { t -> editing = t; showTransaction = true }
-                1 -> TransactionsScreen(transactions, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) })
+                1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
                 2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), onMoveMoney = { goal, amount, withdrawal ->
                     if (amount > 0.0) {
                         saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, System.currentTimeMillis(), withdrawal))
@@ -372,12 +372,26 @@ fun TransactionCard(t: Transaction, money: NumberFormat, onClick: () -> Unit) {
 }
 
 @Composable
-fun TransactionsScreen(items: List<Transaction>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onDelete: (Transaction) -> Unit) {
+fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTransaction>, money: NumberFormat, modifier: Modifier = Modifier, onEdit: (Transaction) -> Unit, onDelete: (Transaction) -> Unit, onDeleteRecurring: (RecurringTransaction) -> Unit) {
     var filter by remember { mutableStateOf("Todos") }
     var confirmDelete by remember { mutableStateOf<Transaction?>(null) }
     val filtered = when (filter) { "Entradas" -> items.filter { it.income }; "Despesas" -> items.filter { !it.income }; else -> items }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        if (recurrences.isNotEmpty()) {
+            Text("Repetições ativas", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+            recurrences.forEach { rule ->
+                Card(Modifier.fillMaxWidth().padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(rule.title, fontWeight = FontWeight.SemiBold)
+                            Text("${rule.frequency} • ${money.format(rule.amount)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        }
+                        TextButton(onClick = { onDeleteRecurring(rule) }) { Text("Parar", color = Red) }
+                    }
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
             listOf("Todos", "Entradas", "Despesas").forEach { option ->
                 FilterChip(filter == option, { filter = option }, label = { Text(option) })
