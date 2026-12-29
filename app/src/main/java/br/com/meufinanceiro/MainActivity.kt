@@ -337,7 +337,7 @@ fun FinanceApp() {
             }
         }
     }
-    val accentName = (prefs[ACCENT_KEY] ?: "Preto").let { if (it in listOf("Roxo", "Verde", "Laranja")) "Preto" else it }
+    val accentName = (prefs[ACCENT_KEY] ?: "Azul").let { if (it in listOf("Roxo", "Verde", "Laranja")) "Preto" else it }
     val themeMode = prefs[THEME_KEY] ?: "Sistema"
     val backgroundName = (prefs[BACKGROUND_KEY] ?: "Preto").let { if (it in listOf("Padrão", "Grafite", "Verde", "Areia")) "Preto" else it }
     val backgroundImageUri = prefs[BACKGROUND_IMAGE_KEY]
@@ -645,11 +645,14 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             Text("Minhas metas", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
+        val goalsArrowRotation by animateFloatAsState(if (goalsExpanded) 180f else 0f, animationSpec = tween(220), label = "home-goals-arrow")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("D" to "Dia", "S" to "Semana", "M" to "Mês").forEach { (key, label) ->
                 FilterChip(selected = goalCalculation == key, onClick = { goalCalculation = key }, label = { Text(label) })
             }
-            TextButton(onClick = { goalsExpanded = !goalsExpanded }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) { Text(if (goalsExpanded) "⌃" else "⌄", fontSize = 18.sp) }
+            FilledTonalIconButton(onClick = { goalsExpanded = !goalsExpanded }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.ExpandMore, contentDescription = if (goalsExpanded) "Recolher metas" else "Expandir metas", modifier = Modifier.graphicsLayer { rotationZ = goalsArrowRotation })
+            }
         }
         if (goalsExpanded) {
         if (goals.isEmpty()) Text("Suas metas aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1207,9 +1210,10 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                val chartArrowRotation by animateFloatAsState(if (chartExpanded) 180f else 0f, animationSpec = tween(220), label = "report-chart-arrow")
                 Row(Modifier.fillMaxWidth().clickable { chartExpanded = !chartExpanded }, verticalAlignment = Alignment.CenterVertically) {
                     Text("Entradas e despesas", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(if (chartExpanded) "Recolher ⌃" else "Abrir gráfico ⌄", color = Accent, fontSize = 12.sp)
+                    Icon(Icons.Default.ExpandMore, contentDescription = if (chartExpanded) "Recolher gráfico" else "Expandir gráfico", tint = Accent, modifier = Modifier.graphicsLayer { rotationZ = chartArrowRotation })
                 }
                 if (chartExpanded) {
                 Text(when (period) {
