@@ -193,6 +193,30 @@ private fun decodeGoalDeposits(raw: String?): List<GoalDeposit> = try {
     }
 } catch (_: Exception) { emptyList() }
 
+private fun transactionsWithGoalHistory(
+    transactions: List<Transaction>,
+    goals: List<Goal>,
+    deposits: List<GoalDeposit>
+): List<Transaction> {
+    val known = transactions.toMutableList()
+    deposits.forEach { deposit ->
+        val goal = goals.firstOrNull { it.id == deposit.goalId } ?: return@forEach
+        val title = deposit.title.ifBlank { if (deposit.isWithdrawal) "Retirada" else "Adição" }
+        val category = "Meta: " + goal.title
+        val exists = known.any { item ->
+            item.category == category &&
+                item.amount == deposit.amount &&
+                item.income == !deposit.isWithdrawal &&
+                item.date == deposit.date &&
+                item.title == title
+        }
+        if (!exists) {
+            known.add(Transaction("goal-history-" + deposit.id, title, category, deposit.amount, !deposit.isWithdrawal, deposit.date))
+        }
+    }
+    return known.sortedByDescending { it.date }
+}
+
 private fun decodeGoals(raw: String?): List<Goal> = try {
     if (raw.isNullOrBlank()) emptyList() else {
         val a = JSONArray(raw)
@@ -333,13 +357,14 @@ fun FinanceApp() {
                 val root = JSONObject(raw)
                 val transactionsArray = root.optJSONArray("transactions") ?: throw IllegalArgumentException()
                 val goalsArray = root.optJSONArray("goals") ?: throw IllegalArgumentException()
-                val newTransactions = decodeTransactions(transactionsArray.toString())
+                val importedTransactions = decodeTransactions(transactionsArray.toString())
                 val newGoals = decodeGoals(goalsArray.toString())
                 val newDeposits = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
                 val newRecurrences = decodeRecurrences(root.optJSONArray("recurrences")?.toString())
-                require(newTransactions.all { it.category.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 })
+                require(importedTransactions.all { it.category.isNotBlank() && it.amount.isFinite() && it.amount > 0.0 })
                 require(newGoals.all { it.title.isNotBlank() && it.target.isFinite() && it.target > 0.0 && it.saved.isFinite() })
                 require(newDeposits.all { it.amount.isFinite() && it.amount > 0.0 && newGoals.any { g -> g.id == it.goalId } })
+                val newTransactions = transactionsWithGoalHistory(importedTransactions, newGoals, newDeposits)
                 scope.launch {
                     context.financeDataStore.edit { preferences ->
                         preferences[TRANSACTIONS_KEY] = encodeTransactions(newTransactions)
@@ -430,13 +455,14 @@ fun FinanceApp() {
                                 try {
                                     val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader()?.use { it.readText() } ?: ""
                                     val root = JSONObject(raw)
-                                    val tx = decodeTransactions(root.getJSONArray("transactions").toString())
+                                    val importedTx = decodeTransactions(root.getJSONArray("transactions").toString())
                                     val gs = decodeGoals(root.getJSONArray("goals").toString())
                                     val ds = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
                                     val rs = decodeRecurrences(root.optJSONArray("recurrences")?.toString())
-                                    require(tx.all { it.amount > 0.0 && it.amount.isFinite() })
+                                    require(importedTx.all { it.amount > 0.0 && it.amount.isFinite() })
                                     require(gs.all { it.target > 0.0 && it.target.isFinite() && it.saved.isFinite() })
                                     require(ds.all { it.amount > 0.0 && gs.any { g -> g.id == it.goalId } })
+                                    val tx = transactionsWithGoalHistory(importedTx, gs, ds)
                                     scope.launch {
                                         context.financeDataStore.edit { pref ->
                                             pref[TRANSACTIONS_KEY] = encodeTransactions(tx)
@@ -796,7 +822,7 @@ fun GoalsScreen(
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = false; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Adicionar lançamento") }
+                Button(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = false; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Adicionar") }
                 OutlinedButton(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = true; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Retirar") }
             }
             OutlinedButton(onClick = { recurringTitle = ""; recurringAmount = "0,0"; recurringWithdrawal = false; recurringFrequency = "Mês"; showRecurringDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("＋ Lançamento recorrente") }
@@ -830,7 +856,7 @@ fun GoalsScreen(
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(movementTitle, { movementTitle = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
-                if (!isMoneyInputValid(amount)) Text("Use apenas números e vírgula para os centavos.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                if (!isMoneyInputValid(amount)) Text("Digite somente números.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
                 parseMoney(amount)?.let { value ->
@@ -1173,8 +1199,8 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     suggestedCategories.forEach { suggestion -> FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion) }) }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
-                OutlinedTextField(amount.ifBlank { "0,0" }, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,0") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (!isMoneyInputValid(amount)) Text("Digite apenas o valor. A vírgula é opcional.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
+                if (!isMoneyInputValid(amount)) Text("Digite somente números.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = income, onClick = { income = true }, label = { Text("Entrada", color = Green) }, modifier = Modifier.weight(1f))
                     FilterChip(selected = !income, onClick = { income = false }, label = { Text("Saída", color = Red) }, modifier = Modifier.weight(1f))
@@ -1224,7 +1250,7 @@ fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, 
                 }
             }
             OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),visualTransformation=MoneyVisualTransformation())
-            if (!isMoneyInputValid(target)) Text("Use apenas números e vírgula para os centavos.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+            if (!isMoneyInputValid(target)) Text("Digite somente números.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
             Text("Prazo da meta", fontWeight = FontWeight.SemiBold)
             OutlinedButton(onClick = {
                 val c = java.util.Calendar.getInstance().apply { if (deadline > 0L) timeInMillis = deadline }
