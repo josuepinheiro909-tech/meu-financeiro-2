@@ -494,8 +494,9 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                                 Text(money.format(goal.saved) + " de " + money.format(goal.target), color = if (goal.saved < 0.0) Red else Color.Gray)
                             Text("Valor adicionado: " + money.format(deposits.filter { it.goalId == goal.id && !it.isWithdrawal }.sumOf { it.amount }), color = Green, fontSize = 11.sp)
                             Text("Valor retirado: " + money.format(deposits.filter { it.goalId == goal.id && it.isWithdrawal }.sumOf { it.amount }), color = Red, fontSize = 11.sp)
+                                val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
                                 if (goal.deadline > 0L) {
-                                    val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
+
                                     val daysLeft = ((goal.deadline - System.currentTimeMillis()) / 86400000L) + 1L
                                     Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(goal.deadline)) + " • $daysLeft dias restantes", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                                     if (remaining <= 0.0) Text("Meta alcançada!", color = Green, fontSize = 11.sp)
