@@ -142,6 +142,7 @@ fun FinanceApp() {
                 val root = JSONObject().put("transactions", JSONArray(encodeTransactions(transactions)))
                     .put("goals", JSONArray(encodeGoals(goals)))
                     .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
+                    .put("accentColor", accentName)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(root.toString(2).toByteArray()) }
                 Toast.makeText(context, "Backup salvo com sucesso.", Toast.LENGTH_LONG).show()
             } catch (_: Exception) { Toast.makeText(context, "Não foi possível salvar o backup.", Toast.LENGTH_LONG).show() }
@@ -156,6 +157,9 @@ fun FinanceApp() {
                 val newGoals = decodeGoals(root.optJSONArray("goals")?.toString())
                 val newDeposits = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
                 saveTransactions(newTransactions); saveGoals(newGoals); saveDeposits(newDeposits)
+                root.optString("accentColor").takeIf { it in listOf("Roxo", "Azul", "Verde", "Laranja") }?.let { name ->
+                    scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } }
+                }
                 Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
             } catch (_: Exception) { Toast.makeText(context, "Arquivo de backup inválido.", Toast.LENGTH_LONG).show() }
         }
@@ -167,7 +171,7 @@ fun FinanceApp() {
             floatingActionButton = {
                 if (tab == 0 || tab == 1 || tab == 2) FloatingActionButton(
                     onClick = { if (tab == 2) showGoal = true else { editing = null; showTransaction = true } },
-                    containerColor = Accent
+                    containerColor = accentColor
                 ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
             },
             bottomBar = {
@@ -347,7 +351,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
     val income = items.filter { it.income }.sumOf { it.amount }
     val expenses = items.filter { !it.income }.sumOf { it.amount }
     val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
-    Column(modifier.fillMaxSize().padding(20.dp)) {
+    Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
         SummaryCard("Total de entradas", money.format(income), Green)
