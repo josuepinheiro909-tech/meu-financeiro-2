@@ -932,53 +932,57 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     val totalSaved = goals.sumOf { it.saved }
     val totalTarget = goals.sumOf { it.target }
     val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
-    val firstTransaction = items.minByOrNull { it.date }
-    val anchor = firstTransaction?.date ?: System.currentTimeMillis()
-    val anchorCal = java.util.Calendar.getInstance().apply { timeInMillis = anchor }
-    var period by remember { mutableStateOf("Horas") }
-    fun bucket(start: Long, end: Long): Double = items.filter { it.date >= start && it.date < end }.sumOf { if (it.income) it.amount else -it.amount }
+    val now = System.currentTimeMillis()
+    val anchorCal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+    var period by remember { mutableStateOf("Dias") }
+    fun bucket(start: Long, end: Long): Double =
+        items.filter { it.date >= start && it.date < end }.sumOf { if (it.income) it.amount else -it.amount }
     val chart: List<Pair<String, Double>> = when (period) {
         "Horas" -> {
-            val firstHour = anchorCal.get(java.util.Calendar.HOUR_OF_DAY)
-            (firstHour..23).map { hour ->
-                val c = java.util.Calendar.getInstance().apply { timeInMillis = anchor; set(java.util.Calendar.HOUR_OF_DAY,hour); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0) }
-                val start = c.timeInMillis; c.add(java.util.Calendar.HOUR_OF_DAY,1)
-                String.format(Locale("pt","BR"), "%02dh", hour) to bucket(start,c.timeInMillis)
-            } + run {
-                val c = java.util.Calendar.getInstance().apply { timeInMillis = anchor; add(java.util.Calendar.DAY_OF_YEAR,1); set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0) }
-                val start = c.timeInMillis; c.add(java.util.Calendar.HOUR_OF_DAY,1)
-                listOf("00h" to bucket(start,c.timeInMillis))
+            val year = anchorCal.get(java.util.Calendar.YEAR)
+            val month = anchorCal.get(java.util.Calendar.MONTH)
+            val day = anchorCal.get(java.util.Calendar.DAY_OF_MONTH)
+            (0..23).map { hour ->
+                val c = java.util.Calendar.getInstance().apply { set(year, month, day, hour, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }
+                val start = c.timeInMillis
+                c.add(java.util.Calendar.HOUR_OF_DAY, 1)
+                String.format(Locale("pt", "BR"), "%02dh", hour) to bucket(start, c.timeInMillis)
             }
         }
         "Dias" -> {
-            val month = anchorCal.get(java.util.Calendar.MONTH); val year = anchorCal.get(java.util.Calendar.YEAR)
+            val month = anchorCal.get(java.util.Calendar.MONTH)
+            val year = anchorCal.get(java.util.Calendar.YEAR)
             val lastDay = anchorCal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
             (1..lastDay).map { day ->
-                val c = java.util.Calendar.getInstance().apply { set(year,month,day,0,0,0); set(java.util.Calendar.MILLISECOND,0) }
-                val start = c.timeInMillis; c.add(java.util.Calendar.DAY_OF_YEAR,1)
-                day.toString() to bucket(start,c.timeInMillis)
+                val c = java.util.Calendar.getInstance().apply { set(year, month, day, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }
+                val start = c.timeInMillis
+                c.add(java.util.Calendar.DAY_OF_MONTH, 1)
+                day.toString() to bucket(start, c.timeInMillis)
             }
         }
         "Semanas" -> {
-            val month = anchorCal.get(java.util.Calendar.MONTH); val year = anchorCal.get(java.util.Calendar.YEAR)
-            (1..4).map { week ->
-                val firstDay = (week-1)*7+1
-                val c = java.util.Calendar.getInstance().apply { set(year,month,firstDay,0,0,0); set(java.util.Calendar.MILLISECOND,0) }
+            val month = anchorCal.get(java.util.Calendar.MONTH)
+            val year = anchorCal.get(java.util.Calendar.YEAR)
+            val lastDay = anchorCal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+            (1..lastDay step 7).map { firstDay ->
+                val c = java.util.Calendar.getInstance().apply { set(year, month, firstDay, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }
                 val start = c.timeInMillis
-                val end = if (week == 4) java.util.Calendar.getInstance().apply { set(year,month,1,0,0,0); set(java.util.Calendar.MILLISECOND,0); add(java.util.Calendar.MONTH,1) }.timeInMillis else (c.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH,7) }.timeInMillis
-                "${week}ª semana" to bucket(start,end)
+                c.add(java.util.Calendar.DAY_OF_MONTH, 7)
+                val end = minOf(c.timeInMillis, java.util.Calendar.getInstance().apply { set(year, month, lastDay, 23, 59, 59); set(java.util.Calendar.MILLISECOND, 999) }.timeInMillis + 1)
+                "${firstDay}–${minOf(firstDay + 6, lastDay)}" to bucket(start, end)
             }
         }
         else -> {
             val year = anchorCal.get(java.util.Calendar.YEAR)
             (0..11).map { offset ->
-                val c = java.util.Calendar.getInstance().apply { set(year,0,1,0,0,0); set(java.util.Calendar.MILLISECOND,0); add(java.util.Calendar.MONTH,offset) }
-                val start = c.timeInMillis; c.add(java.util.Calendar.MONTH,1)
-                SimpleDateFormat("MMM",Locale("pt","BR")).format(Date(start)).replaceFirstChar { it.uppercase() } to bucket(start,c.timeInMillis)
+                val c = java.util.Calendar.getInstance().apply { set(year, 0, 1, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0); add(java.util.Calendar.MONTH, offset) }
+                val start = c.timeInMillis
+                c.add(java.util.Calendar.MONTH, 1)
+                SimpleDateFormat("MMM", Locale("pt", "BR")).format(Date(start)).replaceFirstChar { it.uppercase() } to bucket(start, c.timeInMillis)
             }
         }
     }
-    val now = System.currentTimeMillis()
+
     val requiredPerDay = goals.sumOf { g -> if (g.deadline > now && g.target > g.saved) (g.target-g.saved) / (((g.deadline-now)/86400000L+1).coerceAtLeast(1)) else 0.0 }
     val requiredPerWeek = goals.sumOf { g -> if (g.deadline > now && g.target > g.saved) (g.target-g.saved) / ((((g.deadline-now)/86400000L+1+6)/7).coerceAtLeast(1)) else 0.0 }
     val requiredPerMonth = goals.sumOf { g -> if (g.target > g.saved) (g.target-g.saved) / (if (g.deadline > now) (((g.deadline-now)/86400000L+1+29)/30).coerceAtLeast(1) else 1) else 0.0 }
@@ -990,27 +994,52 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             listOf("Horas","Dias","Semanas","Meses").forEach { option -> FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option) }) }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text(when(period) { "Horas" -> "Resultado por hora"; "Dias" -> "Resultado por dia até o fim do mês"; "Semanas" -> "Resultado nas quatro semanas do mês"; else -> "Todos os meses do ano" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
-                Canvas(Modifier.width((chart.size * 34).coerceAtLeast(320).dp).height(170.dp)) {
-                    if (chart.isNotEmpty()) {
-                        val ys=chart.map { it.second.toFloat() }; val low=minOf(0f,ys.minOrNull()?:0f); val high=maxOf(0f,ys.maxOrNull()?:0f); val range=(high-low).coerceAtLeast(1f)
-                        val pad=12.dp.toPx(); val plotHeight=size.height-pad*2
-                        val points=chart.mapIndexed { i,p -> Offset(if(chart.size==1) size.width/2f else i*size.width/(chart.size-1),size.height-pad-((p.second.toFloat()-low)/range)*plotHeight) }
-                        val zeroY=size.height-pad-((0f-low)/range)*plotHeight
-                        drawLine(Color.Gray.copy(alpha=.65f),Offset(0f,zeroY),Offset(size.width,zeroY),strokeWidth=1.dp.toPx())
-                        points.forEachIndexed { i,p ->
-                            if(i>0) drawLine(if(chart[i].second>=chart[i-1].second) Green else Red,points[i-1],p,strokeWidth=3.dp.toPx(),cap=StrokeCap.Round)
-                            drawCircle(when { chart[i].second>0 -> Green; chart[i].second<0 -> Red; else -> Color.Gray },3.5.dp.toPx(),p)
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Saldo por período", fontWeight = FontWeight.SemiBold)
+                Text(when(period) { "Horas" -> "Cada barra representa uma hora de hoje"; "Dias" -> "Resultado de cada dia deste mês"; "Semanas" -> "Resultado em períodos de 7 dias"; else -> "Resultado de cada mês deste ano" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    val graphWidth = (chart.size * 42).coerceAtLeast(300).dp
+                    Canvas(Modifier.width(graphWidth).height(190.dp)) {
+                        if (chart.isNotEmpty()) {
+                            val values = chart.map { it.second.toFloat() }
+                            val low = minOf(0f, values.minOrNull() ?: 0f)
+                            val high = maxOf(0f, values.maxOrNull() ?: 0f)
+                            val range = (high - low).coerceAtLeast(1f)
+                            val pad = 12.dp.toPx()
+                            val plotHeight = size.height - pad * 2
+                            val zeroY = size.height - pad - ((0f - low) / range) * plotHeight
+                            for (fraction in 0..4) {
+                                val y = pad + plotHeight * fraction / 4f
+                                drawLine(Color.Gray.copy(alpha = 0.18f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                            }
+                            drawLine(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), Offset(0f, zeroY), Offset(size.width, zeroY), strokeWidth = 1.5.dp.toPx())
+                            val slot = size.width / chart.size
+                            val barWidth = (slot * 0.58f).coerceAtLeast(3.dp.toPx())
+                            chart.forEachIndexed { index, point ->
+                                val value = point.second.toFloat()
+                                val valueY = size.height - pad - ((value - low) / range) * plotHeight
+                                val top = minOf(zeroY, valueY)
+                                val height = kotlin.math.abs(zeroY - valueY).coerceAtLeast(2.dp.toPx())
+                                drawRect(if (value > 0f) Green else if (value < 0f) Red else Color.Gray, Offset(index * slot + (slot - barWidth) / 2f, top), androidx.compose.ui.geometry.Size(barWidth, height))
+                            }
                         }
                     }
                 }
-                Row(Modifier.width((chart.size * 34).coerceAtLeast(320).dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    chart.forEach { point -> Text(point.first,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1) }
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    val labelWidth = (chart.size * 42).coerceAtLeast(300).dp
+                    Row(Modifier.width(labelWidth)) {
+                        chart.forEach { point ->
+                            Box(Modifier.width(42.dp), contentAlignment = Alignment.Center) {
+                                Text(point.first, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
+                    }
                 }
+                if (items.isEmpty()) Text("Adicione um lançamento para visualizar o gráfico.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("● Entradas", color = Green, fontSize = 11.sp)
+                    Text("● Despesas", color = Red, fontSize = 11.sp)
                 }
-                if(firstTransaction==null) Text("Adicione um lançamento para iniciar o gráfico.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Spacer(Modifier.height(12.dp))
