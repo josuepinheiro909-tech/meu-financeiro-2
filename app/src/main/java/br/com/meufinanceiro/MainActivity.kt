@@ -270,6 +270,9 @@ private fun transactionsWithGoalHistory(
     deposits: List<GoalDeposit>
 ): List<Transaction> {
     val known = normalizeGoalTransferTransactions(transactions, deposits).toMutableList()
+    // Backups antigos ou editados podem conter IDs repetidos nos movimentos de metas.
+    // IDs sintéticos repetidos causam falha nas chaves das listas do Compose.
+    val usedIds = known.map { it.id }.toMutableSet()
     deposits.forEach { deposit ->
         val goal = goals.firstOrNull { it.id == deposit.goalId } ?: return@forEach
         val title = deposit.title.ifBlank { if (deposit.isWithdrawal) "Retirada" else "Adição" }
@@ -282,7 +285,11 @@ private fun transactionsWithGoalHistory(
                 item.title == title
         }
         if (!exists) {
-            known.add(Transaction("goal-history-" + deposit.id, title, category, deposit.amount, deposit.isWithdrawal, deposit.date))
+            var historyId = "goal-history-" + deposit.id.trim()
+            if (historyId == "goal-history-" || historyId in usedIds) historyId = UUID.randomUUID().toString()
+            while (historyId in usedIds) historyId = UUID.randomUUID().toString()
+            usedIds.add(historyId)
+            known.add(Transaction(historyId, title, category, deposit.amount, deposit.isWithdrawal, deposit.date))
         }
     }
     return known.sortedByDescending { it.date }
