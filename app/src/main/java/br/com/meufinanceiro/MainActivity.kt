@@ -77,6 +77,14 @@ private val BACKUP_TREE_KEY = stringPreferencesKey("backup_tree_uri")
 private val BACKUP_NAME_KEY = stringPreferencesKey("backup_name")
 private val PIN_HASH_KEY = stringPreferencesKey("pin_hash")
 private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
+private val CATEGORIES_KEY = stringPreferencesKey("saved_categories")
+private fun encodeCategories(items: List<String>): String = JSONArray(items.distinct()).toString()
+private fun decodeCategories(raw: String?): List<String> = try {
+    if (raw.isNullOrBlank()) emptyList() else {
+        val a = JSONArray(raw)
+        (0 until a.length()).mapNotNull { a.optString(it).trim().takeIf { value -> value.isNotBlank() } }.distinct()
+    }
+} catch (_: Exception) { emptyList() }
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
 private val Accent = Color(0xFF8B80F9)
@@ -248,6 +256,9 @@ fun FinanceApp() {
     val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
     val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
     val recurrences = remember(prefs[RECURRENCES_KEY]) { decodeRecurrences(prefs[RECURRENCES_KEY]) }
+    val savedCategories = remember(prefs[CATEGORIES_KEY], prefs[TRANSACTIONS_KEY]) {
+        (decodeCategories(prefs[CATEGORIES_KEY]) + decodeTransactions(prefs[TRANSACTIONS_KEY]).map { it.category }).map { it.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
     val savedPinHash = prefs[PIN_HASH_KEY].orEmpty()
     var unlocked by remember { mutableStateOf(savedPinHash.isBlank()) }
     LaunchedEffect(prefs[RECURRENCES_KEY]) {
@@ -501,7 +512,7 @@ fun FinanceApp() {
                 dismissButton = { TextButton(onClick = { showBackupFiles = false }) { Text("Fechar") } })
         }
         if (showTransaction) {
-            TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), goals, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
+            TransactionDialog(editing, savedCategories, goals, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
                 val now = System.currentTimeMillis()
                 saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
                 saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
@@ -510,6 +521,9 @@ fun FinanceApp() {
             }) { title, category, amount, income, frequency, transactionDate ->
                 val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title.ifBlank { category }, category, amount, income, transactionDate)
                 saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
+                scope.launch { context.financeDataStore.edit { pref ->
+                    pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]) + item.category)
+                } }
                 if (editing == null && frequency != "Nunca") {
                     val firstNext = advanceRecurrence(item.date, frequency)
                     scope.launch {
@@ -638,6 +652,10 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                     OutlinedButton(onClick = { showDeletePicker = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Excluir", color = Red) }
                     OutlinedButton(onClick = { selectingTransactions = true; selectedTransactionIds = emptySet() }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("☐ Selecionar") }
                 } else {
+                    OutlinedButton(onClick = {
+                        val visibleIds = filtered.map { it.id }.toSet()
+                        selectedTransactionIds = if (visibleIds.isNotEmpty() && visibleIds.all { it in selectedTransactionIds }) selectedTransactionIds - visibleIds else selectedTransactionIds + visibleIds
+                    }, modifier = Modifier.weight(1f)) { Text(if (filtered.isNotEmpty() && filtered.all { it.id in selectedTransactionIds }) "Desmarcar todos" else "Selecionar todos") }
                     OutlinedButton(onClick = { selectingTransactions = false; selectedTransactionIds = emptySet() }, modifier = Modifier.weight(1f)) { Text("Cancelar") }
                     OutlinedButton(onClick = { confirmBulkDelete = true }, enabled = selectedTransactionIds.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Excluir (${selectedTransactionIds.size})", color = Red) }
                 }
@@ -1412,8 +1430,20 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     if (goals.isEmpty()) Text("Crie uma meta antes de fazer um lançamento nela.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 } else {
                 OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, placeholder = { Text("Ex.: Alimentação") }, singleLine = true)
-                if (suggestedCategories.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    suggestedCategories.take(3).forEach { suggestion -> FilterChip(selected = category == suggestion, onClick = { category = suggestion }, label = { Text(suggestion, maxLines = 1) }) }
+                val matchingCategories = suggestedCategories.filter { category.isNotBlank() && it.contains(category.trim(), ignoreCase = true) && !it.equals(category.trim(), ignoreCase = true) }.take(5)
+                if (matchingCategories.isNotEmpty()) {
+                    Text("Sugestões parecidas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Column(Modifier.fillMaxWidth().padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        matchingCategories.forEach { suggestion ->
+                            TextButton(onClick = { category = suggestion }, modifier = Modifier.fillMaxWidth()) {
+                                Text(suggestion, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                            }
+                        }
+                    }
+                } else if (suggestedCategories.isNotEmpty() && category.isBlank()) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        suggestedCategories.take(3).forEach { suggestion -> FilterChip(selected = false, onClick = { category = suggestion }, label = { Text(suggestion, maxLines = 1) }) }
+                    }
                 }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
