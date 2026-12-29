@@ -519,7 +519,7 @@ fun GoalsScreen(
         }
     }
     val currentGoal = goals.firstOrNull { it.id == selectedGoalId }
-    Column(modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier.fillMaxSize().padding(16.dp).then(if (currentGoal != null) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)) {
         if (currentGoal == null) {
             Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
@@ -577,7 +577,7 @@ fun GoalsScreen(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { onEditGoal(goal) }, modifier = Modifier.weight(1f)) { Text("Editar") }
-                OutlinedButton(onClick = { deadlineText = if (goal.deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else ""; showDeadlineDialog = true }, modifier = Modifier.weight(1f)) { Text("Alterar prazo") }
+                OutlinedButton(onClick = { deadlineText = if (goal.deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else ""; showDeadlineDialog = true }, modifier = Modifier.weight(1f)) { Text(if (goal.deadline > 0L) "Alterar prazo" else "Definir prazo") }
             }
             TextButton(onClick = { deleteTarget = goal }) { Text("Excluir meta", color = Red) }
             Spacer(Modifier.height(8.dp))
