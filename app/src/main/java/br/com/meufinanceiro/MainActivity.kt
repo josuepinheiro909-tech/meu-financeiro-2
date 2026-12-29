@@ -349,6 +349,50 @@ fun FinanceApp() {
             }
         }
 
+        if (showBackupFiles) {
+            AlertDialog(onDismissRequest = { showBackupFiles = false }, title = { Text("Backups — Meu Financeiro") },
+                text = {
+                    if (backupFiles.isEmpty()) Text("Nenhum backup encontrado nesta pasta.")
+                    else Column(Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        backupFiles.forEach { file ->
+                            TextButton(onClick = {
+                                showBackupFiles = false
+                                try {
+                                    val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                                    val root = JSONObject(raw)
+                                    val tx = decodeTransactions(root.getJSONArray("transactions").toString())
+                                    val gs = decodeGoals(root.getJSONArray("goals").toString())
+                                    val ds = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
+                                    val rs = decodeRecurrences(root.optJSONArray("recurrences")?.toString())
+                                    require(tx.all { it.amount > 0.0 && it.amount.isFinite() })
+                                    require(gs.all { it.target > 0.0 && it.target.isFinite() && it.saved.isFinite() })
+                                    require(ds.all { it.amount > 0.0 && gs.any { g -> g.id == it.goalId } })
+                                    scope.launch {
+                                        context.financeDataStore.edit { pref ->
+                                            pref[TRANSACTIONS_KEY] = encodeTransactions(tx)
+                                            pref[GOALS_KEY] = encodeGoals(gs)
+                                            pref[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(ds)
+                                            pref[RECURRENCES_KEY] = encodeRecurrences(rs)
+                                            val a = root.optString("accentColor")
+                                            val b = root.optString("backgroundColor")
+                                            if (a == "Preto" || a == "Azul" || a.matches(Regex("^#[0-9A-Fa-f]{8}$"))) pref[ACCENT_KEY] = a
+                                            if (b == "Preto" || b == "Azul" || b.matches(Regex("^#[0-9A-Fa-f]{8}$"))) pref[BACKGROUND_KEY] = b
+                                        }
+                                        Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
+                                    }
+                                } catch (_: Exception) { Toast.makeText(context, "Arquivo de backup inválido.", Toast.LENGTH_LONG).show() }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(file.name ?: "Backup", maxLines = 1)
+                                    Text(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date(file.lastModified())), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { folderPicker.launch(null) }) { Text("Trocar pasta") } },
+                dismissButton = { TextButton(onClick = { showBackupFiles = false }) { Text("Fechar") } })
+        }
         if (showTransaction) {
             TransactionDialog(editing, transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showTransaction = false; editing = null }) { title, category, amount, income, frequency, transactionDate ->
                 val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title.ifBlank { category }, category, amount, income, transactionDate)
