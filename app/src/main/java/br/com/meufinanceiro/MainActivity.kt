@@ -691,30 +691,14 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
         SummaryCard("Metas criadas", goals.size.toString(), Accent)
         SummaryCard("Total guardado nas metas", money.format(goals.sumOf { it.saved }), financialColor(goals.sumOf { it.saved }))
         SummaryCard("Depósitos e retiradas registrados", deposits.size.toString(), Accent)
-        Text("Evolução das metas", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text("Valores movimentados em cada período. Retiradas aparecem como valores negativos.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        SummaryCard("Todas as metas • Hoje", money.format(goalMovement(null, dayStart)), financialColor(goalMovement(null, dayStart)))
-        SummaryCard("Todas as metas • Esta semana", money.format(goalMovement(null, weekStart)), financialColor(goalMovement(null, weekStart)))
-        SummaryCard("Todas as metas • Este mês", money.format(goalMovement(null, monthStart)), financialColor(goalMovement(null, monthStart)))
+        Text("Total acumulado", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         goals.forEach { goal ->
-            Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("${goal.emoji} ${goal.title}", fontWeight = FontWeight.Bold)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Hoje", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Text(money.format(goalMovement(goal.id, dayStart)), color = financialColor(goalMovement(goal.id, dayStart)), fontWeight = FontWeight.SemiBold)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Esta semana", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Text(money.format(goalMovement(goal.id, weekStart)), color = financialColor(goalMovement(goal.id, weekStart)), fontWeight = FontWeight.SemiBold)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Este mês", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Text(money.format(goalMovement(goal.id, monthStart)), color = financialColor(goalMovement(goal.id, monthStart)), fontWeight = FontWeight.SemiBold)
-                    }
-                }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(goal.title, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(money.format(goal.saved), color = financialColor(goal.saved), fontWeight = FontWeight.SemiBold)
             }
         }
+        SummaryCard("Total acumulado", money.format(goals.sumOf { it.saved }), financialColor(goals.sumOf { it.saved }))
         Spacer(Modifier.height(8.dp))
         Text("Despesas por categoria", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(8.dp))
