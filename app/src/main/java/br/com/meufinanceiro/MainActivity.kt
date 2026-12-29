@@ -454,6 +454,10 @@ fun FinanceApp() {
                 .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
                 .put("recurrences", JSONArray(encodeRecurrences(recurrences)))
                  .put("accentColor", accentName).put("backgroundColor", backgroundName).put("backupName", backupName)
+                .put("themeMode", themeMode)
+                .put("savedCategories", JSONArray(encodeCategories(decodeCategories(prefs[CATEGORIES_KEY]))))
+                .put("hiddenCategories", JSONArray(encodeCategories(decodeCategories(prefs[HIDDEN_CATEGORIES_KEY]))))
+                .put("quickAmounts", JSONArray(encodeCategories(savedGoalQuickAmounts.map { it.toString() })))
             context.contentResolver.openOutputStream(file.uri)?.use { it.write(data.toString(2).toByteArray()) }
                 ?: throw IllegalStateException()
             Toast.makeText(context, "Backup '$safeName' salvo na pasta Meu Financeiro.", Toast.LENGTH_LONG).show()
@@ -549,6 +553,12 @@ fun FinanceApp() {
                                     val gs = decodeGoals(root.getJSONArray("goals").toString())
                                     val ds = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
                                     val rs = decodeRecurrences(root.optJSONArray("recurrences")?.toString())
+                                    val restoredCategories = root.optJSONArray("savedCategories")?.let { decodeCategories(it.toString()) }
+                                    val restoredHiddenCategories = root.optJSONArray("hiddenCategories")?.let { decodeCategories(it.toString()) }
+                                    val restoredQuickAmounts = root.optJSONArray("quickAmounts")?.let { array ->
+                                        decodeCategories(array.toString()).mapNotNull { it.toIntOrNull()?.takeIf { value -> value > 0 } }.distinct().take(4)
+                                    }
+                                    val restoredTheme = root.optString("themeMode").takeIf { it in listOf("Sistema", "Claro", "Escuro") }
                                     require(importedTx.all { it.amount > 0.0 && it.amount.isFinite() })
                                     require(gs.all { it.target > 0.0 && it.target.isFinite() && it.saved.isFinite() })
                                     require(ds.all { it.amount > 0.0 && gs.any { g -> g.id == it.goalId } })
@@ -563,6 +573,10 @@ fun FinanceApp() {
                                             val b = root.optString("backgroundColor")
                                             if (a == "Preto" || a == "Azul" || a.matches(Regex("^#[0-9A-Fa-f]{8}$"))) pref[ACCENT_KEY] = a
                                             if (b == "Preto" || b == "Azul" || b.matches(Regex("^#[0-9A-Fa-f]{8}$"))) pref[BACKGROUND_KEY] = b
+                                            restoredCategories?.let { pref[CATEGORIES_KEY] = encodeCategories(it) }
+                                            restoredHiddenCategories?.let { pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(it) }
+                                            restoredQuickAmounts?.let { pref[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(it.map { value -> value.toString() }) }
+                                            restoredTheme?.let { pref[THEME_KEY] = it }
                                         }
                                         Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
                                     }
@@ -1391,6 +1405,7 @@ fun SettingsScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Backup e restauração", fontWeight = FontWeight.Bold)
                 Text("Os arquivos ficam organizados na pasta Meu Financeiro.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text("O backup inclui lançamentos, metas, histórico, repetições e personalizações. PIN e foto de fundo não são exportados.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onExport) { Text("Salvar backup") }
                     OutlinedButton(onClick = onImport) { Text("Restaurar") }
