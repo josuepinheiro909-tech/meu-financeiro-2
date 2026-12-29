@@ -477,12 +477,12 @@ fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFor
                                 Text(money.format(goal.saved) + " de " + money.format(goal.target), color = if (goal.saved < 0.0) Red else Color.Gray)
                                 if (goal.deadline > 0L) {
                                     val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
-                                    val daysLeft = (((goal.deadline - System.currentTimeMillis()).coerceAtLeast(0L)) / 86400000L) + 1L
+                                    val daysLeft = ((goal.deadline - System.currentTimeMillis()) / 86400000L) + 1L
                                     Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(goal.deadline)) + " • $daysLeft dias restantes", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                                     if (remaining <= 0.0) Text("Meta alcançada!", color = Green, fontSize = 11.sp)
                                     else if (daysLeft > 0) {
                                         val perDay = remaining / daysLeft
-                                        Text("Guardar " + money.format(perDay) + "/dia • " + money.format(perDay * 7) + "/semana • " + money.format(perDay * 30) + "/mês", color = Accent, fontSize = 11.sp)
+                                        Text("Guardar " + money.format(perDay) + "/dia" + (if (daysLeft >= 7) " • " + money.format(perDay * 7) + "/semana" else "") + (if (daysLeft >= 30) " • " + money.format(perDay * 30) + "/mês" else ""), color = Accent, fontSize = 11.sp)
                                     } else Text("Prazo encerrado. Recalcule o objetivo.", color = Red, fontSize = 11.sp)
                                 } else Text("Sem data limite", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             }
