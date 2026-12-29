@@ -310,8 +310,8 @@ fun FinanceApp() {
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
     val appBackground = when (backgroundName) {
         "Preto" -> Color(0xFF000000)
-        "Transparente" -> Color.Transparent
-        else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color(0xFF000000))
+        "Transparente" -> Color(0xFF000000)
+        else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)).copy(alpha = 1f) }.getOrDefault(Color(0xFF000000))
     }
     val darkUi = if (backgroundName == "Transparente") useDark else appBackground.luminance() < 0.5f
     val accentColor = when (accentName) {
@@ -400,13 +400,13 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = if (backgroundName.startsWith("#")) 0.84f else 1f), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = if (backgroundName.startsWith("#")) 0.84f else 1f), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
+    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = 1f), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = if (backgroundName.startsWith("#")) 0.84f else 1f), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
         if (!unlocked) {
             PinLockScreen(onUnlock = { entered -> if (hashPin(entered) == savedPinHash) unlocked = true })
             return@MaterialTheme
         }
         Scaffold(
-            containerColor = Color.Transparent,
+            containerColor = appBackground.copy(alpha = 1f),
             floatingActionButton = {
                 if (tab == 0 || tab == 1) FloatingActionButton(
                     onClick = { if (tab == 2) showGoal = true else { editing = null; showTransaction = true } },
@@ -414,7 +414,7 @@ fun FinanceApp() {
                 ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
             },
             bottomBar = {
-                NavigationBar(containerColor = appBackground.copy(alpha = if (backgroundName.startsWith("#")) 0.84f else 1f)) {
+                NavigationBar(containerColor = appBackground.copy(alpha = 1f)) {
                     NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
                     NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos") })
                     NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas") })
@@ -423,10 +423,10 @@ fun FinanceApp() {
                 }
             }
         ) { padding ->
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(appBackground.copy(alpha = 1f))) {
                 if (backgroundImageUri != null) {
                     AsyncImage(model = java.io.File(backgroundImageUri), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    Box(Modifier.fillMaxSize().background(appBackground))
+                    Box(Modifier.fillMaxSize().background(appBackground.copy(alpha = 0.28f)))
                 }
                 when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
@@ -1330,18 +1330,18 @@ fun SettingsScreen(
         var opacity by remember(backgroundName) { mutableFloatStateOf(currentColor.alpha * 100f) }
         AlertDialog(
             onDismissRequest = { paletteTarget = null },
-            title = { Text("Transparência do fundo") },
+            title = { Text("Intensidade da cor de fundo") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Opacidade: ${opacity.toInt()}%", color = MaterialTheme.colorScheme.onSurface)
                     Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0f..100f)
-                    Text("0% = totalmente transparente • 100% = cor sólida", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text("0% = preto • 100% = cor escolhida. O fundo permanece sólido.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Box(Modifier.fillMaxWidth().height(42.dp).background(currentColor.copy(alpha = opacity / 100f), MaterialTheme.shapes.medium).border(1.dp, Color.White, MaterialTheme.shapes.medium))
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val adjusted = currentColor.copy(alpha = opacity / 100f)
+                    val adjusted = Color(currentColor.red * opacity / 100f, currentColor.green * opacity / 100f, currentColor.blue * opacity / 100f, 1f)
                     onBackgroundChange(String.format(Locale.US, "#%08X", adjusted.toArgb()))
                     paletteTarget = null
                 }) { Text("Aplicar") }
