@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.documentfile.provider.DocumentFile
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -64,6 +65,7 @@ private val ACCENT_KEY = stringPreferencesKey("accent_color")
 private val THEME_KEY = stringPreferencesKey("theme_mode")
 private val BACKGROUND_KEY = stringPreferencesKey("background_color")
 private val BACKGROUND_IMAGE_KEY = stringPreferencesKey("background_image_uri")
+private val BACKUP_TREE_KEY = stringPreferencesKey("backup_tree_uri")
 private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
