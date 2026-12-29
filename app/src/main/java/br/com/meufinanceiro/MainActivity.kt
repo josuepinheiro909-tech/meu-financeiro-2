@@ -456,7 +456,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
 }
 
 @Composable
-fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier, onMoveMoney: (Goal, Double, Boolean) -> Unit, onDelete: (Goal) -> Unit, onSetDeadline: (Goal, Long) -> Unit) {
+fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier, onMoveMoney: (Goal, Double, Boolean) -> Unit, onDelete: (Goal) -> Unit, onEditGoal: (Goal) -> Unit) {
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
     var withdrawal by remember { mutableStateOf(false) }
