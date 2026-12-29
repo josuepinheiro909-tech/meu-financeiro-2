@@ -400,7 +400,7 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = 1f), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = if (backgroundName.startsWith("#")) 0.84f else 1f), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
+    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = 1f), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = 1f), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
         if (!unlocked) {
             PinLockScreen(onUnlock = { entered -> if (hashPin(entered) == savedPinHash) unlocked = true })
             return@MaterialTheme
