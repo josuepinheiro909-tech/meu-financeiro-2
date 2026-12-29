@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -332,6 +333,7 @@ fun FinanceApp() {
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
     var openGoalId by remember { mutableStateOf<String?>(null) }
     var collapsedGoalGroups by remember { mutableStateOf(setOf<String>()) }
+    var showQuickAmountSettings by remember { mutableStateOf(false) }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
 
     fun saveTransactions(list: List<Transaction>) {
@@ -405,7 +407,22 @@ fun FinanceApp() {
         }
     }
 
-    MaterialTheme(colorScheme = if (darkUi) darkColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = 1f), onBackground = Color.White, onSurface = Color.White, surfaceVariant = Color(0xFF292C33), onSurfaceVariant = Color(0xFFD0D3DA)) else lightColorScheme(primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor, background = appBackground, surface = appBackground.copy(alpha = 1f), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717), surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF454B55))) {
+    MaterialTheme(
+        colorScheme = if (darkUi) darkColorScheme(
+            primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
+            background = appBackground, surface = Color(0xFF1C1F26), onBackground = Color.White, onSurface = Color.White,
+            surfaceVariant = Color(0xFF292E38), onSurfaceVariant = Color(0xFFCDD2DC), outline = Color(0xFF454B58)
+        ) else lightColorScheme(
+            primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
+            background = appBackground, surface = Color(0xFFFFFFFF), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717),
+            surfaceVariant = Color(0xFFF0F1F5), onSurfaceVariant = Color(0xFF454B55), outline = Color(0xFFB9BEC8)
+        ),
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp),
+            extraLarge = RoundedCornerShape(24.dp)
+        )
+    ) {
         if (!unlocked) {
             PinLockScreen(onUnlock = { entered -> if (hashPin(entered) == savedPinHash) unlocked = true })
             return@MaterialTheme
@@ -436,7 +453,7 @@ fun FinanceApp() {
                 when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
                 1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteMany = { selected -> saveTransactions(transactions.filterNot { t -> selected.any { it.id == t.id } }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
-                2 -> GoalsScreen(goals, deposits, money, savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, collapsedGoalGroups = collapsedGoalGroups, onCollapsedGroupsChange = { collapsedGoalGroups = it }, modifier = Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
+                2 -> GoalsScreen(goals, deposits, money, savedGoalQuickAmounts, onCustomizeQuickAmounts = { showQuickAmountSettings = true }, collapsedGoalGroups = collapsedGoalGroups, onCollapsedGroupsChange = { collapsedGoalGroups = it }, modifier = Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
                     if (amount > 0.0) {
                         val now = System.currentTimeMillis()
                         saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
@@ -517,7 +534,7 @@ fun FinanceApp() {
                 dismissButton = { TextButton(onClick = { showBackupFiles = false }) { Text("Fechar") } })
         }
         if (showTransaction) {
-            TransactionDialog(editing, savedCategories, goals, onDeleteCategory = { category -> scope.launch { context.financeDataStore.edit { pref -> pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]) + category); pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]).filterNot { it.equals(category, true) }) } } }, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
+            TransactionDialog(editing, savedCategories, goals, savedGoalQuickAmounts, onCustomizeQuickAmounts = { showQuickAmountSettings = true }, onDeleteCategory = { category -> scope.launch { context.financeDataStore.edit { pref -> pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]) + category); pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]).filterNot { it.equals(category, true) }) } } }, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
                 val now = System.currentTimeMillis()
                 saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, amount, now, withdrawal, title))
                 saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = it.saved + if (withdrawal) -amount else amount) else it })
@@ -540,6 +557,13 @@ fun FinanceApp() {
                 }
                 showTransaction = false; editing = null
             }
+        }
+        if (showQuickAmountSettings) {
+            QuickAmountSettingsDialog(
+                quickAmounts = savedGoalQuickAmounts,
+                onSave = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } },
+                onDismiss = { showQuickAmountSettings = false }
+            )
         }
         if (showGoal) {
             GoalDialog(existing = editingGoal, existingGroups = goals.map { it.group.trim() }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showGoal = false; editingGoal = null }) { title, target, emoji, deadline, group ->
@@ -761,7 +785,7 @@ fun GoalsScreen(
     deposits: List<GoalDeposit>,
     money: NumberFormat,
     quickAmounts: List<Int>,
-    onSaveQuickAmounts: (List<Int>) -> Unit,
+    onCustomizeQuickAmounts: () -> Unit,
     collapsedGoalGroups: Set<String>,
     onCollapsedGroupsChange: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
@@ -780,9 +804,6 @@ fun GoalsScreen(
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
     var movementTitle by remember { mutableStateOf("") }
-    var showQuickAmountDialog by remember { mutableStateOf(false) }
-    var quickAmountInput by remember { mutableStateOf("") }
-    var quickAmountError by remember { mutableStateOf(false) }
     var withdrawal by remember { mutableStateOf(false) }
     var showMoneyDialog by remember { mutableStateOf(false) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
@@ -918,7 +939,6 @@ fun GoalsScreen(
                 Button(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = false; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Adicionar") }
                 OutlinedButton(onClick = { selected = goal; amount = ""; movementTitle = ""; withdrawal = true; showMoneyDialog = true }, modifier = Modifier.weight(1f)) { Text("Retirar") }
             }
-            OutlinedButton(onClick = { showQuickAmountDialog = true; quickAmountInput = ""; quickAmountError = false }, modifier = Modifier.fillMaxWidth()) { Text("Personalizar valores rápidos") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { onEditGoal(goal) }, modifier = Modifier.weight(1f)) { Text("Editar") }
                 OutlinedButton(onClick = { deadlineText = if (goal.deadline > 0L) SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else ""; showDeadlineDialog = true }, modifier = Modifier.weight(1f)) { Text(if (goal.deadline > 0L) "Alterar prazo" else "Definir prazo") }
@@ -949,11 +969,14 @@ fun GoalsScreen(
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(movementTitle, { movementTitle = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
-                if (quickAmounts.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    quickAmounts.forEach { extra ->
-                        OutlinedButton(onClick = { amount = moneyInput((parseMoney(amount) ?: 0.0) + extra) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text("+$extra", maxLines = 1) }
+                if (quickAmounts.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        quickAmounts.forEach { extra ->
+                            OutlinedButton(onClick = { amount = moneyInput((parseMoney(amount) ?: 0.0) + extra) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text("+R$ $extra", maxLines = 1, fontSize = 11.sp) }
+                        }
                     }
                 }
+                TextButton(onClick = onCustomizeQuickAmounts, modifier = Modifier.align(Alignment.End)) { Text("Personalizar valores") }
                 if (!isMoneyInputValid(amount)) Text("Digite somente números.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } },
             confirmButton = { TextButton(onClick = {
@@ -969,22 +992,6 @@ fun GoalsScreen(
                 confirmButton = { TextButton(onClick = { onMoveMoney(goal, value, true, movementTitle.ifBlank { "Retirada" }); confirmNegativeWithdrawal = null; showMoneyDialog = false }) { Text("Continuar") } },
                 dismissButton = { TextButton(onClick = { confirmNegativeWithdrawal = null }) { Text("Cancelar") } })
         }
-    }
-    if (showQuickAmountDialog) {
-        AlertDialog(onDismissRequest = { showQuickAmountDialog = false }, title = { Text("Personalizar valores rápidos") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Adicione até 4 valores para os botões de adicionar ou retirar.")
-                quickAmounts.forEachIndexed { index, value ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("＋ R$ $value", modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onSaveQuickAmounts(quickAmounts.filterIndexed { i, _ -> i != index }) }) { Text("Apagar", color = Red) }
-                    }
-                }
-                OutlinedTextField(quickAmountInput, { quickAmountInput = it.filter(Char::isDigit).take(6); quickAmountError = false }, label = { Text("Novo valor (R$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                if (quickAmountError) Text(if (quickAmounts.size >= 4) "Limite de 4 botões atingido. Apague um valor antes de adicionar outro." else "Informe um valor inteiro maior que zero.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-            } },
-            confirmButton = { TextButton(onClick = { val value = quickAmountInput.toIntOrNull(); if (quickAmounts.size >= 4) quickAmountError = true else if (value == null || value <= 0) quickAmountError = true else { onSaveQuickAmounts((quickAmounts + value).distinct().take(4)); quickAmountInput = ""; quickAmountError = false } }) { Text("Adicionar valor") } },
-            dismissButton = { TextButton(onClick = { showQuickAmountDialog = false }) { Text("Fechar") } })
     }
     if (showDeadlineDialog && currentGoal != null) {
         val goal = currentGoal
@@ -1415,7 +1422,7 @@ fun SettingsRow(title: String, subtitle: String) {
 }
 
 @Composable
-fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, goals: List<Goal>, onDeleteCategory: (String) -> Unit, onDismiss: () -> Unit, onMoveGoal: (Goal, Double, Boolean, String) -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
+fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, goals: List<Goal>, quickAmounts: List<Int>, onCustomizeQuickAmounts: () -> Unit, onDeleteCategory: (String) -> Unit, onDismiss: () -> Unit, onMoveGoal: (Goal, Double, Boolean, String) -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
     var goalMode by remember(existing?.id) { mutableStateOf(false) }
     var selectedGoalId by remember(existing?.id) { mutableStateOf(goals.firstOrNull()?.id) }
@@ -1473,9 +1480,14 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
                 if (!isMoneyInputValid(amount)) Text("Digite somente números.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                if (existing == null && !goalMode) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(5, 10, 20, 50).forEach { extra -> OutlinedButton(onClick = { amount = moneyInput((parseMoney(amount) ?: 0.0) + extra) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)) { Text("+$extra", fontSize = 12.sp, maxLines = 1) } }
+                if (quickAmounts.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        quickAmounts.forEach { extra ->
+                            OutlinedButton(onClick = { amount = moneyInput((parseMoney(amount) ?: 0.0) + extra) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp)) { Text("+R$ $extra", fontSize = 11.sp, maxLines = 1) }
+                        }
+                    }
                 }
+                TextButton(onClick = onCustomizeQuickAmounts, modifier = Modifier.align(Alignment.End)) { Text("Personalizar valores") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = if (goalMode) !goalWithdrawal else income, onClick = { if (goalMode) goalWithdrawal = false else income = true }, label = { Text(if (goalMode) "Adicionar" else "Entrada", color = Green) }, modifier = Modifier.weight(1f))
                     FilterChip(selected = if (goalMode) goalWithdrawal else !income, onClick = { if (goalMode) goalWithdrawal = true else income = false }, label = { Text(if (goalMode) "Retirar" else "Saída", color = Red) }, modifier = Modifier.weight(1f))
@@ -1510,6 +1522,43 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
             }
         }) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
+}
+
+
+@Composable
+fun QuickAmountSettingsDialog(quickAmounts: List<Int>, onSave: (List<Int>) -> Unit, onDismiss: () -> Unit) {
+    var valueInput by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Personalizar valores") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Os mesmos valores aparecem em entradas, despesas, adições e retiradas de metas.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                if (quickAmounts.isEmpty()) Text("Nenhum valor personalizado ainda.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                quickAmounts.forEachIndexed { index, value ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("+ R$ $value", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { onSave(quickAmounts.filterIndexed { i, _ -> i != index }); error = "" }) { Text("Apagar", color = Red) }
+                    }
+                }
+                OutlinedTextField(valueInput, { valueInput = it.filter(Char::isDigit).take(7); error = "" }, label = { Text("Novo valor em reais") }, placeholder = { Text("Ex.: 25") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val value = valueInput.toIntOrNull()
+                when {
+                    quickAmounts.size >= 4 -> error = "Você pode cadastrar no máximo 4 valores."
+                    value == null || value <= 0 -> error = "Digite um valor inteiro maior que zero."
+                    value in quickAmounts -> error = "Esse valor já está cadastrado."
+                    else -> { onSave(quickAmounts + value); valueInput = ""; error = "" }
+                }
+            }) { Text("Adicionar valor") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Fechar") } }
+    )
 }
 
 
