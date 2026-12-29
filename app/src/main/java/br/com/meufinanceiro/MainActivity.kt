@@ -13,6 +13,9 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -423,9 +426,74 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
     val income = items.filter { it.income }.sumOf { it.amount }
     val expenses = items.filter { !it.income }.sumOf { it.amount }
     val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
+    var period by remember { mutableStateOf("Diário") }
+    val calendar = java.util.Calendar.getInstance()
+    val now = calendar.timeInMillis
+    val buckets = when (period) {
+        "Semanal" -> (5 downTo 0).map { offset ->
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek); add(java.util.Calendar.WEEK_OF_YEAR, -offset) }
+            c.timeInMillis
+        }
+        "Mensal" -> (5 downTo 0).map { offset ->
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.DAY_OF_MONTH, 1); add(java.util.Calendar.MONTH, -offset) }
+            c.timeInMillis
+        }
+        else -> (6 downTo 0).map { offset ->
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0); add(java.util.Calendar.DAY_OF_YEAR, -offset) }
+            c.timeInMillis
+        }
+    }
+    val values = buckets.map { startTime ->
+        val startCal = java.util.Calendar.getInstance().apply { timeInMillis = startTime }
+        val endCal = startCal.clone() as java.util.Calendar
+        when (period) {
+            "Semanal" -> endCal.add(java.util.Calendar.WEEK_OF_YEAR, 1)
+            "Mensal" -> endCal.add(java.util.Calendar.MONTH, 1)
+            else -> endCal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        items.filter { it.date >= startTime && it.date < endCal.timeInMillis }
+            .sumOf { if (it.income) it.amount else -it.amount }
+    }
+    val labels = buckets.map { time ->
+        SimpleDateFormat(when (period) { "Semanal" -> "dd/MM"; "Mensal" -> "MMM"; else -> "dd/MM" }, Locale("pt", "BR")).format(Date(time))
+    }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("Movimentação financeira", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 10.dp)) {
+            listOf("Diário", "Semanal", "Mensal").forEach { option ->
+                FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option) })
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text("Saldo líquido por período", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                    if (values.isNotEmpty()) {
+                        val maxAbs = (values.maxOfOrNull { kotlin.math.abs(it) } ?: 0.0).coerceAtLeast(1.0).toFloat()
+                        val mid = size.height / 2f
+                        drawLine(Color.Gray.copy(alpha = 0.5f), Offset(0f, mid), Offset(size.width, mid), strokeWidth = 1.dp.toPx())
+                        val points = values.mapIndexed { index, value ->
+                            Offset(if (values.size == 1) size.width / 2f else index * size.width / (values.size - 1), mid - (value.toFloat() / maxAbs) * (size.height * 0.42f))
+                        }
+                        points.zipWithNext().forEach { (a, b) ->
+                            val originalIndex = points.indexOf(a)
+                            drawLine(if (values[originalIndex + 1] >= values[originalIndex]) Green else Red, a, b, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                        }
+                        points.forEachIndexed { index, point ->
+                            drawCircle(if (values[index] >= 0) Green else Red, radius = 4.dp.toPx(), center = point)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    labels.forEach { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Verde: evolução para cima • Vermelho: queda", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         SummaryCard("Total de entradas", money.format(income), Green)
         SummaryCard("Total de despesas", money.format(expenses), Red)
         SummaryCard("Saldo", money.format(income - expenses), financialColor(income - expenses))
