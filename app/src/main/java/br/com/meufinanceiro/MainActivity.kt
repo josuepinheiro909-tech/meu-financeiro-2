@@ -58,6 +58,12 @@ private val Accent = Color(0xFF8B80F9)
 private val Green = Color(0xFF65D6A1)
 private val Red = Color(0xFFFF7777)
 
+private fun financialColor(value: Double): Color = when {
+    value > 0.0 -> Green
+    value < 0.0 -> Red
+    else -> Color.Gray
+}
+
 private fun isMoneyInputValid(raw: String): Boolean =
     raw.isBlank() || raw.matches(Regex("^\\d+(?:,\\d{0,2})?$")) ||
         raw.matches(Regex("^\\d{1,3}(?:\\.\\d{3})+(?:,\\d{0,2})?$"))
@@ -259,7 +265,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, money: NumberFo
         Text("MEU FINANCEIRO", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(20.dp))
         Text("Saldo disponível", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(money.format(balance), color = MaterialTheme.colorScheme.onSurface, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Text(money.format(balance), color = financialColor(balance), fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MiniCard("Entradas", money.format(transactions.filter { it.income }.sumOf { it.amount }), Green, Modifier.weight(1f))
@@ -422,11 +428,11 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
         Spacer(Modifier.height(16.dp))
         SummaryCard("Total de entradas", money.format(income), Green)
         SummaryCard("Total de despesas", money.format(expenses), Red)
-        SummaryCard("Saldo", money.format(income - expenses), Accent)
+        SummaryCard("Saldo", money.format(income - expenses), financialColor(income - expenses))
         SummaryCard("Quantidade de lançamentos", items.size.toString(), Accent)
         Text("Metas financeiras", fontWeight = FontWeight.Bold, fontSize = 18.sp)
         SummaryCard("Metas criadas", goals.size.toString(), Accent)
-        SummaryCard("Total guardado nas metas", money.format(goals.sumOf { it.saved }), Green)
+        SummaryCard("Total guardado nas metas", money.format(goals.sumOf { it.saved }), financialColor(goals.sumOf { it.saved }))
         SummaryCard("Depósitos registrados", deposits.size.toString(), Accent)
         Spacer(Modifier.height(8.dp))
         Text("Despesas por categoria", fontWeight = FontWeight.Bold, fontSize = 18.sp)
