@@ -44,6 +44,7 @@ import java.util.UUID
 private val Context.financeDataStore by preferencesDataStore(name = "meu_financeiro")
 private val TRANSACTIONS_KEY = stringPreferencesKey("transactions")
 private val GOALS_KEY = stringPreferencesKey("goals")
+private val GOAL_DEPOSITS_KEY = stringPreferencesKey("goal_deposits")
 private val Bg = Color(0xFF101114)
 private val SurfaceDark = Color(0xFF1B1D22)
 private val Accent = Color(0xFF8B80F9)
@@ -52,6 +53,7 @@ private val Red = Color(0xFFFF7777)
 
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String)
+data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long)
 
 private fun encodeTransactions(items: List<Transaction>): String = JSONArray().apply {
     items.forEach { t -> put(JSONObject().apply {
@@ -75,6 +77,19 @@ private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
         put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji)
     }) }
 }.toString()
+
+private fun encodeGoalDeposits(items: List<GoalDeposit>): String = JSONArray().apply {
+    items.forEach { d -> put(JSONObject().apply { put("id", d.id); put("goalId", d.goalId); put("amount", d.amount); put("date", d.date) }) }
+}.toString()
+
+private fun decodeGoalDeposits(raw: String?): List<GoalDeposit> = try {
+    if (raw.isNullOrBlank()) emptyList() else {
+        val a = JSONArray(raw)
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+            GoalDeposit(o.optString("id", UUID.randomUUID().toString()), o.optString("goalId"), o.optDouble("amount"), o.optLong("date", System.currentTimeMillis()))
+        } }
+    }
+} catch (_: Exception) { emptyList() }
 
 private fun decodeGoals(raw: String?): List<Goal> = try {
     if (raw.isNullOrBlank()) emptyList() else {
@@ -100,6 +115,7 @@ fun FinanceApp() {
     val prefs by context.financeDataStore.data.collectAsState(initial = emptyPreferences())
     val transactions = remember(prefs[TRANSACTIONS_KEY]) { decodeTransactions(prefs[TRANSACTIONS_KEY]) }
     val goals = remember(prefs[GOALS_KEY]) { decodeGoals(prefs[GOALS_KEY]) }
+    val deposits = remember(prefs[GOAL_DEPOSITS_KEY]) { decodeGoalDeposits(prefs[GOAL_DEPOSITS_KEY]) }
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var tab by remember { mutableIntStateOf(0) }
     var showTransaction by remember { mutableStateOf(false) }
@@ -113,12 +129,16 @@ fun FinanceApp() {
     fun saveGoals(list: List<Goal>) {
         scope.launch { context.financeDataStore.edit { it[GOALS_KEY] = encodeGoals(list) } }
     }
+    fun saveDeposits(list: List<GoalDeposit>) {
+        scope.launch { context.financeDataStore.edit { it[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(list) } }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri != null) {
             try {
                 val root = JSONObject().put("transactions", JSONArray(encodeTransactions(transactions)))
                     .put("goals", JSONArray(encodeGoals(goals)))
+                    .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
                 context.contentResolver.openOutputStream(uri)?.use { it.write(root.toString(2).toByteArray()) }
                 Toast.makeText(context, "Backup salvo com sucesso.", Toast.LENGTH_LONG).show()
             } catch (_: Exception) { Toast.makeText(context, "Não foi possível salvar o backup.", Toast.LENGTH_LONG).show() }
@@ -131,7 +151,8 @@ fun FinanceApp() {
                 val root = JSONObject(raw)
                 val newTransactions = decodeTransactions(root.optJSONArray("transactions")?.toString())
                 val newGoals = decodeGoals(root.optJSONArray("goals")?.toString())
-                saveTransactions(newTransactions); saveGoals(newGoals)
+                val newDeposits = decodeGoalDeposits(root.optJSONArray("goalDeposits")?.toString())
+                saveTransactions(newTransactions); saveGoals(newGoals); saveDeposits(newDeposits)
                 Toast.makeText(context, "Backup restaurado.", Toast.LENGTH_LONG).show()
             } catch (_: Exception) { Toast.makeText(context, "Arquivo de backup inválido.", Toast.LENGTH_LONG).show() }
         }
@@ -159,9 +180,11 @@ fun FinanceApp() {
             when (tab) {
                 0 -> HomeScreen(balance, transactions, money, Modifier.padding(padding)) { t -> editing = t; showTransaction = true }
                 1 -> TransactionsScreen(transactions, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) })
-                2 -> GoalsScreen(goals, money, Modifier.padding(padding), onAddMoney = { goal, amount ->
+                2 -> GoalsScreen(goals, deposits, money, Modifier.padding(padding), onAddMoney = { goal, amount ->
+                    val actual = amount.coerceAtMost((goal.target - goal.saved).coerceAtLeast(0.0))
+                    if (actual > 0) saveDeposits(deposits + GoalDeposit(UUID.randomUUID().toString(), goal.id, actual, System.currentTimeMillis()))
                     saveGoals(goals.map { if (it.id == goal.id) it.copy(saved = (it.saved + amount).coerceAtMost(it.target)) else it })
-                }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }) })
+                }, onDelete = { goal -> saveGoals(goals.filterNot { it.id == goal.id }); saveDeposits(deposits.filterNot { it.goalId == goal.id }) })
                 3 -> ReportsScreen(transactions, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), onExport = { exportLauncher.launch("meu-financeiro-backup.json") }, onImport = { importLauncher.launch(arrayOf("application/json", "text/*")) })
             }
@@ -260,10 +283,11 @@ fun TransactionsScreen(items: List<Transaction>, money: NumberFormat, modifier: 
 }
 
 @Composable
-fun GoalsScreen(goals: List<Goal>, money: NumberFormat, modifier: Modifier = Modifier, onAddMoney: (Goal, Double) -> Unit, onDelete: (Goal) -> Unit) {
+fun GoalsScreen(goals: List<Goal>, deposits: List<GoalDeposit>, money: NumberFormat, modifier: Modifier = Modifier, onAddMoney: (Goal, Double) -> Unit, onDelete: (Goal) -> Unit) {
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Goal?>(null) }
+    var historyTarget by remember { mutableStateOf<Goal?>(null) }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
@@ -280,7 +304,10 @@ fun GoalsScreen(goals: List<Goal>, money: NumberFormat, modifier: Modifier = Mod
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         Text(((goal.saved / goal.target) * 100).toInt().coerceIn(0, 100).toString() + "% concluído", color = Accent, fontSize = 12.sp)
-                        TextButton(onClick = { selected = goal; amount = "" }) { Text("Adicionar valor") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { selected = goal; amount = "" }) { Text("Adicionar valor") }
+                            TextButton(onClick = { historyTarget = goal }) { Text("Histórico") }
+                        }
                     }
                 }
             }
@@ -291,6 +318,19 @@ fun GoalsScreen(goals: List<Goal>, money: NumberFormat, modifier: Modifier = Mod
             text = { OutlinedTextField(amount, { amount = it }, label = { Text("Valor (R$)") }, singleLine = true) },
             confirmButton = { TextButton(onClick = { amount.replace(",", ".").toDoubleOrNull()?.takeIf { it > 0 }?.let { onAddMoney(goal, it); selected = null } }) { Text("Adicionar") } },
             dismissButton = { TextButton(onClick = { selected = null }) { Text("Cancelar") } })
+    }
+    historyTarget?.let { goal ->
+        val history = deposits.filter { it.goalId == goal.id }.sortedByDescending { it.date }
+        AlertDialog(onDismissRequest = { historyTarget = null }, title = { Text("Histórico: ${goal.title}") },
+            text = { if (history.isEmpty()) Text("Ainda não há depósitos nesta meta.") else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(history, key = { it.id }) { deposit ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(deposit.date)), color = Color.Gray)
+                        Text("+${money.format(deposit.amount)}", color = Green, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } },
+            confirmButton = { TextButton(onClick = { historyTarget = null }) { Text("Fechar") } })
     }
     deleteTarget?.let { goal ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") },
