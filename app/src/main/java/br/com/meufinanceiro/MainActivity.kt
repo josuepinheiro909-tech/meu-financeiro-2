@@ -521,7 +521,7 @@ fun FinanceApp() {
                 }, onDeleteMany = { selected ->
                     deleteGoals(selected.map { it.id }.toSet())
                 },
-                    onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onAddGoal = { editingGoal = null; showGoal = true }, onReorderGoals = { reordered -> saveGoals(reordered) })
+                    onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onReorderGoals = { reordered -> saveGoals(reordered) })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
                 else -> SettingsScreen(Modifier.padding(padding), quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
                 }
@@ -841,7 +841,6 @@ fun GoalsScreen(
     onDeleteMany: (List<Goal>) -> Unit,
     onEditGoal: (Goal) -> Unit,
     onChangeDeadline: (Goal, Long) -> Unit,
-    onAddGoal: () -> Unit,
     onReorderGoals: (List<Goal>) -> Unit
 ) {
     var selectedGoalId by remember { mutableStateOf<String?>(null) }
