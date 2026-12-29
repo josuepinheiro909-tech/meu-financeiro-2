@@ -591,9 +591,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
     val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
     val now = System.currentTimeMillis()
     val dayStart = java.util.Calendar.getInstance().apply { timeInMillis = now; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
-    val weekStart = java.util.Calendar.getInstance().apply { timeInMillis = dayStart; firstDayOfWeek = java.util.Calendar.MONDAY; set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY) }.timeInMillis
-    val monthStart = java.util.Calendar.getInstance().apply { timeInMillis = dayStart; set(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis
-    fun goalMovement(goalId: String?, start: Long): Double = deposits.filter { (goalId == null || it.goalId == goalId) && it.date >= start && it.date <= now }.sumOf { if (it.isWithdrawal) -it.amount else it.amount }
+
     var period by remember { mutableStateOf("Diário") }
     val buckets = when (period) {
         "Semanal" -> (5 downTo 0).map { offset ->
@@ -611,20 +609,19 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
     }
     val chartPoints: List<Pair<Long, Double>> = if (period == "Diário") {
         val todayItems = items.filter { it.date >= dayStart && it.date <= now }.sortedBy { it.date }
-        var running = items.filter { it.date < dayStart }.sumOf { if (it.income) it.amount else -it.amount }
-        listOf(dayStart to running) + todayItems.map { t ->
+        var running = 0.0
+        listOf(dayStart to 0.0) + todayItems.map { t ->
             running += if (t.income) t.amount else -t.amount
             t.date to running
         }
     } else {
-        var running = items.filter { it.date < (buckets.firstOrNull() ?: now) }.sumOf { if (it.income) it.amount else -it.amount }
         buckets.map { startTime ->
             val c = java.util.Calendar.getInstance().apply { timeInMillis = startTime }
             val end = (c.clone() as java.util.Calendar).apply {
                 if (period == "Semanal") add(java.util.Calendar.WEEK_OF_YEAR, 1) else add(java.util.Calendar.MONTH, 1)
             }.timeInMillis
-            running += items.filter { it.date >= startTime && it.date < end }.sumOf { if (it.income) it.amount else -it.amount }
-            end - 1L to running
+            val net = items.filter { it.date >= startTime && it.date < end }.sumOf { if (it.income) it.amount else -it.amount }
+            startTime to net
         }
     }
     val labels = chartPoints.map { (time, _) ->
@@ -641,12 +638,12 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, deposits: List<Go
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text(if (period == "Diário") "Saldo acumulado ao longo do dia" else "Saldo acumulado no período", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(if (period == "Diário") "Variação do saldo ao longo do dia" else "Resultado líquido de cada período", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Canvas(Modifier.fillMaxWidth().height(170.dp)) {
                     if (chartPoints.isNotEmpty()) {
                         val ys = chartPoints.map { it.second.toFloat() }
-                        val low = ys.minOrNull() ?: 0f
-                        val high = ys.maxOrNull() ?: 0f
+                        val low = minOf(0f, ys.minOrNull() ?: 0f)
+                        val high = maxOf(0f, ys.maxOrNull() ?: 0f)
                         val range = (high - low).coerceAtLeast(1f)
                         val pad = 12.dp.toPx()
                         val plotHeight = size.height - pad * 2
