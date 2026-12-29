@@ -1136,7 +1136,6 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 }
                 if (chartExpanded) {
                 Text(when (period) {
-                Text(when (period) {
                     "Minutos" -> "Última hora, dividida em intervalos de 5 minutos"
                     "Horas" -> "Hoje, separado por hora"
                     "Dias" -> "Últimos 30 dias"
