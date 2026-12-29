@@ -832,13 +832,13 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
 }
 
 @Composable
-fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String, Long) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var emoji by remember { mutableStateOf("🎯") }
-    var deadline by remember { mutableLongStateOf(0L) }
+fun GoalDialog(existing: Goal?, onDismiss: () -> Unit, onSave: (String, Double, String, Long) -> Unit) {
+    var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
+    var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
+    var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
+    var deadline by remember(existing?.id) { mutableLongStateOf(existing?.deadline ?: 0L) }
     val context = LocalContext.current
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Nova meta") },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Nome da meta") }, singleLine = true)
@@ -860,6 +860,6 @@ fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Double, String, Long) -> 
         confirmButton = { TextButton(onClick = {
             val value = parseMoney(target)
             if (title.isNotBlank() && value != null) onSave(title.trim(), value, emoji.ifBlank { "🎯" }, deadline)
-        }) { Text("Criar meta") } },
+        }) { Text(if (existing == null) "Criar meta" else "Salvar alterações") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
