@@ -1410,7 +1410,6 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     var selectedIndex by remember { mutableIntStateOf(-1) }
     var summaryExpanded by remember { mutableStateOf(true) }
     var goalsReportExpanded by remember { mutableStateOf(true) }
-    var goalReportCalculation by remember { mutableStateOf("D") }
     var categoriesExpanded by remember { mutableStateOf(true) }
     var editingCategoryOrder by remember { mutableStateOf(false) }
     var chartScale by remember { mutableFloatStateOf(1f) }
@@ -1610,14 +1609,6 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SummaryCard("Valor total", money.format(totalTarget), MaterialTheme.colorScheme.tertiary)
                         SummaryCard("Metas criadas", goals.size.toString(), MaterialTheme.colorScheme.tertiary)
-                        Text("Necessário por", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            listOf("D" to "Dia", "S" to "Semana", "M" to "Mês").forEach { (key, label) ->
-                                FilterChip(selected = goalReportCalculation == key, onClick = { goalReportCalculation = key }, label = { Text(label, fontSize = 11.sp) }, modifier = Modifier.weight(1f))
-                            }
-                        }
-                        val requiredGoalValue = when (goalReportCalculation) { "D" -> requiredPerDay; "S" -> requiredPerWeek; else -> requiredPerMonth }
-                        SummaryCard("Valor necessário por ${when (goalReportCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" }}", money.format(requiredGoalValue), MaterialTheme.colorScheme.tertiary)
                         SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved, MaterialTheme.colorScheme.tertiary))
                     }
                 }
