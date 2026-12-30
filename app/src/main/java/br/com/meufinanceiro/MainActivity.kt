@@ -131,15 +131,17 @@ private fun FadeCard(
     modifier: Modifier,
     containerColor: Color,
     shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("card_opacity", Context.MODE_PRIVATE) }
-    var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, if (cardKey == "home-income" || cardKey == "home-expense") 0.66f else preferences.getFloat("global_opacity", 1f)).coerceIn(0.01f, 1f)) }
-    val fadeModifier = Modifier.combinedClickable(onClick = {}, onDoubleClick = {
+    var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, if (cardKey == "home-income" || cardKey == "home-expense") 0.66f else 1f).coerceIn(0.01f, 1f)) }
+    val globalOpacity = preferences.getFloat("global_opacity", 1f).coerceIn(0.01f, 1f)
+    val fadeModifier = modifier.combinedClickable(onClick = { onClick?.invoke() }, onDoubleClick = {
         opacity = if (opacity <= 0.0101f) 1f else (opacity - 0.33f).coerceAtLeast(0.01f)
         preferences.edit().putFloat(cardKey, opacity).apply()
-    }).then(modifier).background(containerColor.copy(alpha = opacity), shape)
+    }).background(containerColor.copy(alpha = opacity * globalOpacity), shape)
     Card(modifier = fadeModifier, colors = CardDefaults.cardColors(containerColor = Color.Transparent), shape = shape, content = content)
 }
 
@@ -891,7 +893,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             if (goals.isEmpty()) Text("Suas metas aparecerão aqui. Toque em + para criar a primeira.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             goals.forEach { goal ->
                 val percent = if (goal.target > 0.0) (goal.saved / goal.target * 100).toInt().coerceAtLeast(0) else 0
-                FadeCard("home-goal-" + goal.id, Modifier.fillMaxWidth().clickable { onGoalClick(goal) }, Color(goal.color), RoundedCornerShape(18.dp)) {
+                FadeCard("home-goal-" + goal.id, Modifier.fillMaxWidth(), Color(goal.color), RoundedCornerShape(18.dp), onClick = { onGoalClick(goal) }) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = Color.White)
@@ -925,7 +927,7 @@ fun MiniCard(title: String, value: String, color: Color, modifier: Modifier = Mo
 
 @Composable
 fun TransactionCard(t: Transaction, money: NumberFormat, selected: Boolean = false, readOnly: Boolean = false, onClick: () -> Unit) {
-    FadeCard("transaction-" + t.id, Modifier.fillMaxWidth().clickable(enabled = !readOnly) { onClick() }, if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
+    FadeCard("transaction-" + t.id, Modifier.fillMaxWidth(), if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium, onClick = { if (!readOnly) onClick() }) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selecionado", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
@@ -1167,9 +1169,9 @@ fun GoalsScreen(
                     item(key = "group-$groupName") {
                         val groupCollapsed = groupName in collapsedGoalGroups
                         val arrowRotation by animateFloatAsState(if (groupCollapsed) -90f else 0f, animationSpec = tween(220), label = "group-arrow")
-                        FadeCard("goal-group-" + groupName, Modifier.fillMaxWidth().clickable {
+                        FadeCard("goal-group-" + groupName, Modifier.fillMaxWidth(), Color(groupItems.firstOrNull()?.color ?: 0xFF62696E), RoundedCornerShape(16.dp), onClick = {
                             onCollapsedGroupsChange(if (groupCollapsed) collapsedGoalGroups - groupName else collapsedGoalGroups + groupName)
-                        }, Color(groupItems.firstOrNull()?.color ?: 0xFF62696E), RoundedCornerShape(16.dp)) {
+                        }) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(shape = CircleShape, color = Color(groupItems.firstOrNull()?.color ?: 0xFF8B80F9).copy(alpha = 0.22f), modifier = Modifier.size(36.dp)) {
                                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -1200,7 +1202,7 @@ fun GoalsScreen(
                     }
                     if (groupName !in collapsedGoalGroups) {
                         items(groupItems, key = { it.id }) { goal ->
-                            FadeCard("goal-list-" + goal.id, Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, Color(goal.color), MaterialTheme.shapes.medium) {
+                            FadeCard("goal-list-" + goal.id, Modifier.fillMaxWidth().animateItem(), Color(goal.color), MaterialTheme.shapes.medium, onClick = { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                                     Column(Modifier.weight(1f)) {
@@ -1868,14 +1870,14 @@ fun SettingsScreen(
                 Text("Aparência", fontWeight = FontWeight.Bold)
                 Text("Personalização de cores", fontWeight = FontWeight.SemiBold)
                 Text("Personalize as cores dos números, cartões e fundo. A transparência pode ser ajustada individualmente com dois toques rápidos em cada cartão.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                AppearanceColorRow("Cor dos números", "Inclui branco; valores neutros, saldos e percentuais (entradas verdes e despesas vermelhas permanecem)", runCatching { Color(android.graphics.Color.parseColor(numberColorName)) }.getOrDefault(Color(0xFF8CCBFF)),
-                    { onNumberColorChange("#FF8CCBFF") }, { paletteTarget = "numbers" })
+                AppearanceColorRow("Cor dos números", "Inclui branco; valores neutros, saldos e percentuais (entradas verdes e despesas vermelhas permanecem)", runCatching { Color(android.graphics.Color.parseColor(numberColorName)) }.getOrDefault(Color.White),
+                    { onNumberColorChange("#FFFFFFFF") }, { paletteTarget = "numbers" })
                 AppearanceColorRow("Cor principal", "Botões e destaques",
-                    when (accentName) { "Preto" -> if (themeMode == "Claro") Color(0xFF202124) else Color(0xFFE0E0E0); "Azul" -> Color(0xFF1976D2); "Branco" -> Color.White; else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2)) },
-                    { onAccentChange("Azul") }, { paletteTarget = "accent" })
+                    when (accentName) { "Preto" -> Color(0xFF202124); "Azul" -> Color(0xFF1976D2); "Branco" -> Color.White; else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2)) },
+                    { onAccentChange("Preto") }, { paletteTarget = "accent" })
                 AppearanceColorRow("Caixas e cartões", "Fundos dos painéis e cartões",
                     if (boxColorName == "Padrão") { if (themeMode == "Claro") Color.White else Color(0xFF242424) } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424)),
-                    { onBoxColorChange("Padrão") }, { paletteTarget = "boxes" })
+                    { onBoxColorChange("#FF62696E") }, { paletteTarget = "boxes" })
                 Text("Transparência dos cartões", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Todos os cartões", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -1981,7 +1983,7 @@ fun SettingsScreen(
                 "Azul" -> Color(0xFF1976D2)
                 else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2))
             }
-            "boxes" -> if (boxColorName == "Padrão") { if (themeMode == "Claro") Color.White else Color(0xFF242424) } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424))
+            "boxes" -> if (boxColorName == "Padrão") Color(0xFF62696E) else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF62696E))
             "numbers" -> runCatching { Color(android.graphics.Color.parseColor(numberColorName)) }.getOrDefault(Color.White)
             "income" -> runCatching { Color(android.graphics.Color.parseColor(homeIncomeColorName)) }.getOrDefault(Color(0xFF596F62))
             "expense" -> runCatching { Color(android.graphics.Color.parseColor(homeExpenseColorName)) }.getOrDefault(Color(0xFF765D60))
