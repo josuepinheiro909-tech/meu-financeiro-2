@@ -4,43 +4,31 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="14dp"
+    android:padding="12dp"
     android:background="@drawable/widget_finance_background">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="MEU FINANCEIRO"
-        android:textColor="#BDBDBD"
+        android:text="PLANEJAMENTO DAS METAS"
+        android:textColor="#D4AF37"
         android:textSize="10sp"
         android:textStyle="bold"
-        android:letterSpacing="0.08" />
-
-    <TextView
-        android:id="@+id/widget_balance"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="R$ 0,00"
-        android:textColor="#FFFFFF"
-        android:textSize="25sp"
-        android:textStyle="bold"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:paddingTop="2dp" />
+        android:letterSpacing="0.04" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingTop="6dp">
+        android:paddingTop="7dp">
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Entradas" android:textColor="#A5D6C1" android:textSize="10sp" />
-            <TextView android:id="@+id/widget_income" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="R$ 0,00" android:textColor="#65D6A1" android:textSize="13sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Por dia" android:textColor="#BDBDBD" android:textSize="11sp" />
+            <TextView android:id="@+id/widget_daily" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="R$ 0,00" android:textColor="#D4AF37" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
         </LinearLayout>
 
         <LinearLayout
@@ -48,22 +36,30 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Despesas" android:textColor="#E8B4B4" android:textSize="10sp" />
-            <TextView android:id="@+id/widget_expenses" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="R$ 0,00" android:textColor="#FF7777" android:textSize="13sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Por mês" android:textColor="#BDBDBD" android:textSize="11sp" />
+            <TextView android:id="@+id/widget_monthly" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="R$ 0,00" android:textColor="#D4AF37" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
         </LinearLayout>
     </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="META EM DESTAQUE"
+        android:textColor="#BDBDBD"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:paddingTop="8dp" />
 
     <TextView
         android:id="@+id/widget_goal_name"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Meta em destaque"
+        android:text="Nenhuma meta"
         android:textColor="#FFFFFF"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:textStyle="bold"
         android:maxLines="1"
-        android:ellipsize="end"
-        android:paddingTop="7dp" />
+        android:ellipsize="end" />
 
     <ProgressBar
         android:id="@+id/widget_goal_bar"
@@ -72,7 +68,7 @@
         android:layout_height="5dp"
         android:max="100"
         android:progress="0"
-        android:progressTint="#8B80F9"
+        android:progressTint="#D4AF37"
         android:progressBackgroundTint="#454545" />
 
     <TextView
