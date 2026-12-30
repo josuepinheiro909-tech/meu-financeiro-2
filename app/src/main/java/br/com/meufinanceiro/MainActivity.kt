@@ -928,6 +928,7 @@ fun GoalsScreen(
     var selectedGoalIds by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkGoalDelete by remember { mutableStateOf(false) }
     var pendingGroupName by remember { mutableStateOf<String?>(null) }
+    var pendingGroupAction by remember { mutableStateOf("Mover") }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var newGroupName by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -949,10 +950,14 @@ fun GoalsScreen(
                 else TextButton(onClick = { selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null }) { Text("Cancelar") }
             }
             if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (pendingGroupName != null) TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = {
+                if (pendingGroupName != null && pendingGroupName!!.isNotEmpty()) TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = {
                     onReorderGoals(goals.map { if (it.id in selectedGoalIds) it.copy(group = pendingGroupName!!) else it })
                     selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null
-                }) { Text("Adicionar ao grupo (${selectedGoalIds.size})") }
+                }) { Text("${pendingGroupAction} (${selectedGoalIds.size})") }
+                if (pendingGroupName == "") TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = {
+                    onReorderGoals(goals.map { if (it.id in selectedGoalIds) it.copy(group = "") else it })
+                    selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null
+                }) { Text("Retirar do grupo (${selectedGoalIds.size})") }
                 TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = { confirmBulkGoalDelete = true }) { Text("Excluir (${selectedGoalIds.size})", color = Red) }
             }
             Text("Organizar metas", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
@@ -1163,13 +1168,28 @@ fun GoalsScreen(
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } })
     }
     if (showCreateGroupDialog) {
-        AlertDialog(onDismissRequest = { showCreateGroupDialog = false }, title = { Text("Criar grupo") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(newGroupName, { newGroupName = it }, label = { Text("Nome do grupo") }, placeholder = { Text("Ex.: Viagens, Casa, Projetos") }, singleLine = true)
-                Text("Depois, selecione as metas que deseja colocar neste grupo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        val groupNames = goals.map { it.group.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+        AlertDialog(onDismissRequest = { showCreateGroupDialog = false }, title = { Text("Grupos") },
+            text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(newGroupName, { newGroupName = it }, label = { Text("Novo grupo") }, placeholder = { Text("Ex.: Viagens, Casa") }, singleLine = true)
+                Button(enabled = newGroupName.isNotBlank() && newGroupName.trim() != "Sem grupo" && groupNames.none { it.equals(newGroupName.trim(), true) },
+                    onClick = { pendingGroupName = newGroupName.trim(); pendingGroupAction = "Adicionar"; selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false },
+                    modifier = Modifier.fillMaxWidth()) { Text("Criar grupo") }
+                if (groupNames.isNotEmpty()) {
+                    Text("Grupos existentes", fontWeight = FontWeight.SemiBold)
+                    groupNames.forEach { name ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(name, fontWeight = FontWeight.Medium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                TextButton(onClick = { pendingGroupName = name; pendingGroupAction = "Adicionar"; selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Adicionar") }
+                                TextButton(onClick = { pendingGroupName = ""; pendingGroupAction = "Retirar"; selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Retirar") }
+                                TextButton(onClick = { pendingGroupName = name; pendingGroupAction = "Mover"; selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Mover") }
+                            }
+                        }
+                    }
+                } else Text("Nenhum grupo criado.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } },
-            confirmButton = { TextButton(enabled = newGroupName.isNotBlank() && newGroupName.trim() != "Sem grupo" && goals.none { it.group.equals(newGroupName.trim(), true) }, onClick = { pendingGroupName = newGroupName.trim(); selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Escolher metas") } },
-            dismissButton = { TextButton(onClick = { showCreateGroupDialog = false }) { Text("Cancelar") } })
+            confirmButton = { TextButton(onClick = { showCreateGroupDialog = false }) { Text("Fechar") } })
     }
 }
 
