@@ -132,7 +132,7 @@ private fun FadeCard(
 ) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("card_opacity", Context.MODE_PRIVATE) }
-    var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, if (cardKey == "home-income" || cardKey == "home-expense") 0.34f else 1f).coerceIn(0.01f, 1f)) }
+    var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, if (cardKey == "home-income" || cardKey == "home-expense") 0.66f else 1f).coerceIn(0.01f, 1f)) }
     val fadeModifier = Modifier.combinedClickable(onClick = {}, onDoubleClick = {
         opacity = if (opacity <= 0.0101f) 1f else (opacity - 0.33f).coerceAtLeast(0.01f)
         preferences.edit().putFloat(cardKey, opacity).apply()
