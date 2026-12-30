@@ -1013,13 +1013,13 @@ fun GoalsScreen(
                                     java.util.Collections.swap(names, groupPosition, groupPosition - 1)
                                     onReorderGoals(names.flatMap { n -> goals.filter { it.group.trim().ifBlank { "Sem grupo" } == n } })
                                     goalOrder = "Personalizada"
-                                }) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Mover grupo para cima") }
+                                }) { Text("↑", fontSize = 20.sp, color = if (groupPosition > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
                                 IconButton(enabled = groupPosition < groupOrderNames.lastIndex, onClick = {
                                     val names = groupOrderNames.toMutableList()
                                     java.util.Collections.swap(names, groupPosition, groupPosition + 1)
                                     onReorderGoals(names.flatMap { n -> goals.filter { it.group.trim().ifBlank { "Sem grupo" } == n } })
                                     goalOrder = "Personalizada"
-                                }) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Mover grupo para baixo") }
+                                }) { Text("↓", fontSize = 20.sp, color = if (groupPosition < groupOrderNames.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                         }
                     }
