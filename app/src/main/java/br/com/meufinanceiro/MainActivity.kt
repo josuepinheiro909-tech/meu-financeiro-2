@@ -452,7 +452,7 @@ fun FinanceApp() {
             val days = if (g.deadline > nowForWidget) ((g.deadline - nowForWidget) / 86400000L + 1).coerceAtLeast(1) else 0L
             (g.target - g.saved) / (if (days > 0) ((days + 29) / 30).coerceAtLeast(1) else 1)
         }
-        val autoGoals = remainingGoals.sortedByDescending { if (it.target > 0) it.saved / it.target else 0.0 }
+        val autoGoals = goals.sortedByDescending { if (it.target > 0) (it.saved / it.target).coerceIn(0.0, 1.0) else 0.0 }
         val selectedWidgetGoals = if (manualWidgetGoalIds.isEmpty()) autoGoals.take(4) else manualWidgetGoalIds.mapNotNull { id -> goals.firstOrNull { it.id == id } }.take(4)
         val featuredGoal = selectedWidgetGoals.firstOrNull() ?: autoGoals.firstOrNull()
         widgetPrefs.putString("daily_required", currency.format(requiredPerDay))
