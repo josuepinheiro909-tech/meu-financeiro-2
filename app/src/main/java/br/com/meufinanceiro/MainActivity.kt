@@ -414,7 +414,8 @@ fun FinanceApp() {
         "Preto", "Transparente" -> Color(0xFF000000)
         else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color(0xFF000000))
     }
-    val darkUi = useDark
+    // Fundo preto exige paleta escura mesmo se o modo Claro tiver sido escolhido, para manter contraste legível.
+    val darkUi = useDark || appBackground.luminance() < 0.20f
     val accentColor = when (accentName) {
         "Preto" -> if (darkUi) Color(0xFFE0E0E0) else Color(0xFF202124)
         "Azul" -> Color(0xFF1976D2)
