@@ -1904,7 +1904,10 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
                 }
             }
             Text("Ícone", fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Ícone personalizado") }, singleLine = true)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Ícone personalizado") }, singleLine = true, modifier = Modifier.weight(1f))
+                FilledTonalIconButton(onClick = { emoji = "" }, enabled = emoji.isNotEmpty()) { Icon(Icons.Default.Add, contentDescription = "Adicionar ícone pelo teclado") }
+            }
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("🎯", "💰", "🏠", "🚗", "🏍️", "✈️", "🎓", "💻", "📱", "🎮", "❤️", "🛍️", "📚", "🧳").forEach { option ->
                     FilterChip(selected = emoji == option, onClick = { emoji = option }, label = { Text(option) })
