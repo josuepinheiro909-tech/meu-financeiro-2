@@ -1167,18 +1167,20 @@ fun GoalsScreen(
                     item(key = "group-$groupName") {
                         val groupCollapsed = groupName in collapsedGoalGroups
                         val arrowRotation by animateFloatAsState(if (groupCollapsed) -90f else 0f, animationSpec = tween(220), label = "group-arrow")
-                        Row(Modifier.fillMaxWidth().clickable {
+                        FadeCard("goal-group-" + groupName, Modifier.fillMaxWidth().clickable {
                             onCollapsedGroupsChange(if (groupCollapsed) collapsedGoalGroups - groupName else collapsedGoalGroups + groupName)
-                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        }, Color(groupItems.firstOrNull()?.color ?: 0xFF62696E), RoundedCornerShape(16.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(shape = CircleShape, color = Color(groupItems.firstOrNull()?.color ?: 0xFF8B80F9).copy(alpha = 0.22f), modifier = Modifier.size(36.dp)) {
                                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     Text(groupItems.firstOrNull()?.groupIcon ?: "📁", fontSize = 14.sp)
-                                    Icon(Icons.Default.ExpandMore, contentDescription = if (groupCollapsed) "Expandir grupo" else "Recolher grupo", tint = Color(groupItems.firstOrNull()?.color ?: 0xFF8B80F9), modifier = Modifier.size(17.dp).graphicsLayer { rotationZ = arrowRotation })
+                                    Icon(Icons.Default.ExpandMore, contentDescription = if (groupCollapsed) "Expandir grupo" else "Recolher grupo", tint = Color.White, modifier = Modifier.size(17.dp).graphicsLayer { rotationZ = arrowRotation })
                                 }
                             }
                             Spacer(Modifier.width(8.dp))
-                            Text(groupName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("${groupItems.size} meta(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            Text(groupName, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("${groupItems.size} meta(s)", color = Color.White, fontSize = 12.sp)
+                            }
                         }
                         val groupDaily = groupItems.sumOf { g ->
                             val days = if (g.deadline > System.currentTimeMillis()) ((g.deadline - System.currentTimeMillis()) / 86400000L + 1).coerceAtLeast(1) else 0L
@@ -1192,28 +1194,28 @@ fun GoalsScreen(
                             val days = if (g.deadline > System.currentTimeMillis()) ((g.deadline - System.currentTimeMillis()) / 86400000L + 1).coerceAtLeast(1) else 0L
                             if (g.target > g.saved) (g.target - g.saved) / (if (days > 0) ((days + 29) / 30).coerceAtLeast(1) else 1) else 0.0
                         }
-                        Text("Total do grupo: ${money.format(groupItems.sumOf { it.saved })} / ${money.format(groupItems.sumOf { it.target })}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 2.dp))
+                        Text("Total do grupo: ${money.format(groupItems.sumOf { it.saved })} / ${money.format(groupItems.sumOf { it.target })}", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 2.dp))
                         val groupRequired = when (goalCalculation) { "D" -> groupDaily; "S" -> groupWeekly; else -> groupMonthly }
-                        Text("Necessário no grupo por ${when (goalCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" }}: ${money.format(groupRequired)}", color = MaterialTheme.colorScheme.tertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 6.dp))
+                        Text("Necessário no grupo por ${when (goalCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" }}: ${money.format(groupRequired)}", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 6.dp))
                     }
                     if (groupName !in collapsedGoalGroups) {
                         items(groupItems, key = { it.id }) { goal ->
-                            FadeCard("goal-list-" + goal.id, Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
+                            FadeCard("goal-list-" + goal.id, Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, Color(goal.color), MaterialTheme.shapes.medium) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                                     Column(Modifier.weight(1f)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                                            Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, color = Color.White)
                                             Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
                                         }
                                         val safeTarget = goal.target.coerceAtLeast(0.01)
                                         val percent = (goal.saved / safeTarget * 100).toInt().coerceAtLeast(0)
                                         LinearProgressIndicator(progress = { (goal.saved / safeTarget).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Color(goal.color), trackColor = Color(goal.color).copy(alpha = 0.16f))
-                                        Text(money.format(goal.saved) + " / " + money.format(goal.target), color = financialColor(goal.saved, MaterialTheme.colorScheme.tertiary))
+                                        Text(money.format(goal.saved) + " / " + money.format(goal.target), color = Color.White)
                                         val needed = (goal.target - goal.saved).coerceAtLeast(0.0)
                                         val daysLeft = if (goal.deadline > System.currentTimeMillis()) ((goal.deadline - System.currentTimeMillis()) / 86400000L + 1).coerceAtLeast(1) else 0L
                                         val periodCount = when (goalCalculation) { "D" -> daysLeft; "S" -> if (daysLeft > 0) (daysLeft + 6) / 7 else 0L; else -> if (daysLeft > 0) (daysLeft + 29) / 30 else 0L }
-                                        Text(if (goal.saved >= goal.target) "Meta concluída" else if (periodCount > 0) "Necessário por " + when (goalCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" } + ": " + money.format(needed / periodCount) else "Defina um prazo para acompanhar o valor necessário", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                        Text(if (goal.saved >= goal.target) "Meta concluída" else if (periodCount > 0) "Necessário por " + when (goalCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" } + ": " + money.format(needed / periodCount) else "Defina um prazo para acompanhar o valor necessário", color = Color.White, fontSize = 12.sp)
                                         if (goal.deadline > 0L) Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                                     }
                                     if (goalOrder == "Personalizada" && !selectingGoals) {
@@ -2207,7 +2209,7 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
     var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
     var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
     var deadline by remember(existing?.id) { mutableLongStateOf(existing?.deadline ?: 0L) }
-    var selectedColor by remember(existing?.id) { mutableLongStateOf(existing?.color ?: 0xFF8B80F9) }
+    var selectedColor by remember(existing?.id) { mutableLongStateOf(existing?.color ?: 0xFF62696E) }
     val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2215,7 +2217,7 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
             OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),visualTransformation=MoneyVisualTransformation())
             Text("Cor da meta", fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                listOf(0xFF8B80F9,0xFF64B5F6,0xFF4DD0E1,0xFF66BB6A,0xFFFFB74D,0xFFEC407A,0xFFAB8CE8).forEach { colorValue ->
+                listOf(0xFFE7BFC0,0xFFEBC9B8,0xFFF0E0B8,0xFFB7C7A8,0xFFB5D0C9,0xFFB7CEDF,0xFFC6B4D6,0xFFD5B6CC,0xFFD4C3B5,0xFFA8B8BF).forEach { colorValue ->
                     Surface(shape = CircleShape, color = Color(colorValue), modifier = Modifier.size(30.dp).clickable { selectedColor = colorValue }) {
                         if (selectedColor == colorValue) Icon(Icons.Default.CheckCircle, contentDescription = "Cor selecionada", tint = Color.White, modifier = Modifier.padding(5.dp))
                     }
