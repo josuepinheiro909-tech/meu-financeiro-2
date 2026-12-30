@@ -85,6 +85,7 @@ private val GOAL_DEPOSITS_KEY = stringPreferencesKey("goal_deposits")
 private val ACCENT_KEY = stringPreferencesKey("accent_color")
 private val THEME_KEY = stringPreferencesKey("theme_mode")
 private val BACKGROUND_KEY = stringPreferencesKey("background_color")
+private val BOX_COLOR_KEY = stringPreferencesKey("box_color")
 private val BACKGROUND_IMAGE_KEY = stringPreferencesKey("background_image_uri")
 private val BACKUP_TREE_KEY = stringPreferencesKey("backup_tree_uri")
 private val BACKUP_NAME_KEY = stringPreferencesKey("backup_name")
@@ -373,6 +374,7 @@ fun FinanceApp() {
     val accentName = (prefs[ACCENT_KEY] ?: "Azul").let { if (it in listOf("Roxo", "Verde", "Laranja")) "Preto" else it }
     val themeMode = prefs[THEME_KEY] ?: "Sistema"
     val backgroundName = (prefs[BACKGROUND_KEY] ?: "Preto").let { if (it in listOf("Padrão", "Grafite", "Verde", "Areia")) "Preto" else it }
+    val boxColorName = prefs[BOX_COLOR_KEY] ?: "Padrão"
     val backgroundImageUri = prefs[BACKGROUND_IMAGE_KEY]
     val backupTreeUri = prefs[BACKUP_TREE_KEY]
     var backupFiles by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
@@ -392,6 +394,8 @@ fun FinanceApp() {
         else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(if (darkUi) Color(0xFFE0E0E0) else Color(0xFF202124))
     }
     val onAccentColor = if (accentColor.luminance() < 0.5f) Color.White else Color(0xFF171717)
+    val boxColor = if (boxColorName == "Padrão") { if (darkUi) Color(0xFF242424) else Color.White } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(if (darkUi) Color(0xFF242424) else Color.White)
+    val onBoxColor = if (boxColor.luminance() < 0.42f) Color.White else Color(0xFF171717)
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     var tab by remember { mutableIntStateOf(0) }
     var showTransaction by remember { mutableStateOf(false) }
@@ -492,13 +496,13 @@ fun FinanceApp() {
         colorScheme = if (darkUi) darkColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
             secondaryContainer = accentColor, onSecondaryContainer = onAccentColor,
-            background = appBackground, surface = accentColor, onBackground = Color.White, onSurface = onAccentColor,
-            surfaceVariant = accentColor.copy(alpha = 0.86f), onSurfaceVariant = onAccentColor.copy(alpha = 0.88f), outline = Color(0xFF454B58)
+            background = appBackground, surface = boxColor, onBackground = Color.White, onSurface = onBoxColor,
+            surfaceVariant = boxColor, onSurfaceVariant = onBoxColor.copy(alpha = 0.78f), outline = Color(0xFF454B58)
         ) else lightColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
             secondaryContainer = accentColor, onSecondaryContainer = onAccentColor,
-            background = appBackground, surface = accentColor, onBackground = Color(0xFF171717), onSurface = onAccentColor,
-            surfaceVariant = accentColor.copy(alpha = 0.86f), onSurfaceVariant = onAccentColor.copy(alpha = 0.88f), outline = Color(0xFFB9BEC8)
+            background = appBackground, surface = boxColor, onBackground = Color(0xFF171717), onSurface = onBoxColor,
+            surfaceVariant = boxColor, onSurfaceVariant = onBoxColor.copy(alpha = 0.78f), outline = Color(0xFFB9BEC8)
         ),
         shapes = Shapes(
             extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
@@ -545,7 +549,7 @@ fun FinanceApp() {
                 },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onReorderGoals = { reordered -> saveGoals(reordered) })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
-                else -> SettingsScreen(Modifier.padding(padding), quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
+                else -> SettingsScreen(Modifier.padding(padding), quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, boxColorName = boxColorName, onBoxColorChange = { name -> scope.launch { context.financeDataStore.edit { it[BOX_COLOR_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
                 }
             }
         }
@@ -693,7 +697,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             Text("Financeiro", color = Accent, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
         }
         Spacer(Modifier.height(14.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Accent), shape = RoundedCornerShape(20.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Saldo disponível", color = Color.White.copy(alpha = 0.88f))
@@ -724,11 +728,11 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
         if (goalsExpanded) {
         if (goals.isEmpty()) Text("Suas metas aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         goals.forEach { goal ->
-            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onGoalClick(goal) }, colors = CardDefaults.cardColors(containerColor = Color(goal.color).copy(alpha = 0.13f))) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onGoalClick(goal) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                        Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
+                        Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(top = 7.dp))
                     Text(money.format(goal.saved) + " de " + money.format(goal.target), color = if (goal.saved == 0.0) Color.White else financialColor(goal.saved), fontSize = 12.sp)
@@ -759,7 +763,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
 
 @Composable
 fun MiniCard(title: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Accent), shape = RoundedCornerShape(16.dp)) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp)) { Text(title, color = Color.White.copy(alpha = 0.9f)); Text(value, color = color, fontWeight = FontWeight.Bold) }
     }
 }
@@ -1087,7 +1091,7 @@ fun GoalsScreen(
             Spacer(Modifier.height(6.dp))
             Text(money.format(goal.saved) + " de " + money.format(goal.target), color = financialColor(goal.saved), fontSize = 21.sp, fontWeight = FontWeight.Bold)
             LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-            Text(if (goal.saved >= goal.target) "100% concluído • excedente: ${money.format(goal.saved-goal.target)}" else "${(goal.saved/goal.target*100).toInt().coerceAtLeast(0)}% concluído", color = Accent)
+            Text(if (goal.saved >= goal.target) "100% concluído • excedente: ${money.format(goal.saved-goal.target)}" else "${(goal.saved/goal.target*100).toInt().coerceAtLeast(0)}% concluído", color = Color.White)
             Spacer(Modifier.height(12.dp))
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1537,6 +1541,8 @@ fun SettingsScreen(
     onThemeChange: (String) -> Unit,
     backgroundName: String,
     onBackgroundChange: (String) -> Unit,
+    boxColorName: String,
+    onBoxColorChange: (String) -> Unit,
     backgroundImageUri: String?,
     onBackgroundImageChange: (String?) -> Unit,
     pinEnabled: Boolean,
@@ -1594,6 +1600,11 @@ fun SettingsScreen(
                         FilterChip(selected = accentName == name, onClick = { onAccentChange(name) }, label = { Text(name, color = if (name == "Preto") Color.White else MaterialTheme.colorScheme.onSurface) }, leadingIcon = { Box(Modifier.size(17.dp).background(color, CircleShape)) })
                     }
                     FilterChip(selected = accentName.startsWith("#"), onClick = { paletteTarget = "accent" }, label = { Text("Outras") })
+                }
+                Text("Cor das caixas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { onBoxColorChange("Padrão") }, modifier = Modifier.weight(1f)) { Text("Padrão") }
+                    OutlinedButton(onClick = { paletteTarget = "boxes" }, modifier = Modifier.weight(1f)) { Text("Personalizar") }
                 }
                 Text("Cor de fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1663,7 +1674,7 @@ fun SettingsScreen(
             dismissButton = { TextButton(onClick = { paletteTarget = null }) { Text("Cancelar") } }
         )
     }
-    if (paletteTarget == "accent" || paletteTarget == "background") {
+    if (paletteTarget == "accent" || paletteTarget == "background" || paletteTarget == "boxes") {
         AlertDialog(onDismissRequest = { paletteTarget = null }, title = { Text("Escolha uma cor") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1672,7 +1683,7 @@ fun SettingsScreen(
                             line.forEach { color ->
                                 Box(Modifier.size(34.dp).background(color, CircleShape).clickable {
                                     val hex = String.format(Locale.US, "#%08X", color.toArgb())
-                                    if (paletteTarget == "accent") onAccentChange(hex) else onBackgroundChange(hex)
+                                    when (paletteTarget) { "accent" -> onAccentChange(hex); "boxes" -> onBoxColorChange(hex); else -> onBackgroundChange(hex) }
                                     paletteTarget = null
                                 }.border(1.dp, Color.White, CircleShape))
                             }
