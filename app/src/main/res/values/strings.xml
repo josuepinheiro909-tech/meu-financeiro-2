@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="finance_widget_description">Resumo do saldo, entradas, despesas e meta em destaque.</string>
+    <string name="finance_goals_widget_description">Acompanhe o progresso de até quatro metas.</string>
 </resources>
