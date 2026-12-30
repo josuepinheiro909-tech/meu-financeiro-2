@@ -741,7 +741,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
                 Text("Visão geral das suas finanças", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
-        Card(Modifier.cardFadeOnDoubleTap(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth().cardFadeOnDoubleTap(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("SALDO DISPONÍVEL", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Text(money.format(balance), color = MaterialTheme.colorScheme.tertiary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
