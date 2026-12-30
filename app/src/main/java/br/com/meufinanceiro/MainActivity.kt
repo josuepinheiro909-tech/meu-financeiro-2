@@ -460,9 +460,14 @@ fun FinanceApp() {
             .putString("goal_name", featuredGoal?.title ?: "Nenhuma meta")
             .putString("goal_progress", featuredGoal?.let { currency.format(it.saved) + " / " + currency.format(it.target) } ?: "Crie uma meta no aplicativo")
             .putInt("goal_percent", featuredGoal?.let { if (it.target > 0) (it.saved / it.target * 100).toInt().coerceIn(0, 100) else 0 } ?: 0)
-            .putString("progress_goals", if (savedPinHash.isNotBlank()) "" else selectedWidgetGoals.joinToString("|") { g ->
-                listOf(g.id, g.emoji, g.title, currency.format(g.saved), currency.format(g.target), if (g.target > 0) (g.saved / g.target * 100).toInt().coerceIn(0, 100).toString() else "0", java.lang.Long.toHexString(g.color)).joinToString("~")
-            })
+            .putString("progress_goals", if (savedPinHash.isNotBlank()) "" else JSONArray().apply {
+                selectedWidgetGoals.forEach { g -> put(JSONObject().apply {
+                    put("id", g.id); put("emoji", g.emoji); put("title", g.title)
+                    put("saved", currency.format(g.saved)); put("target", currency.format(g.target))
+                    put("percent", if (g.target > 0) (g.saved / g.target * 100).toInt().coerceIn(0, 100) else 0)
+                    put("color", g.color)
+                }) }
+            }.toString())
         if (savedPinHash.isNotBlank()) {
             widgetPrefs.putString("balance", "••••••").putString("income", "••••")
                 .putString("expenses", "••••").putString("daily_required", "••••")
