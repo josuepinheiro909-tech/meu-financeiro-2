@@ -614,11 +614,46 @@ fun FinanceApp() {
                 moveGoalMoney(goal.id, amount, withdrawal, title)
                 showTransaction = false; editing = null
             }) { title, category, amount, income, frequency, transactionDate ->
-                val item = Transaction(editing?.id ?: UUID.randomUUID().toString(), title.ifBlank { category }, category, amount, income, transactionDate)
-                saveTransactions(if (editing == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
-                scope.launch { context.financeDataStore.edit { pref ->
-                    pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]) + item.category); pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]).filterNot { it.equals(item.category, true) })
-                } }
+                val previous = editing
+                val item = Transaction(previous?.id ?: UUID.randomUUID().toString(), title.ifBlank { category }, category, amount, income, transactionDate)
+                if (previous != null && previous.category.startsWith("Meta:", ignoreCase = true)) {
+                    scope.launch {
+                        context.financeDataStore.edit { pref ->
+                            val currentGoals = decodeGoals(pref[GOALS_KEY])
+                            val currentDeposits = decodeGoalDeposits(pref[GOAL_DEPOSITS_KEY])
+                            val goalName = previous.category.substringAfter(":", "").trim()
+                            val goal = currentGoals.firstOrNull { it.title.equals(goalName, ignoreCase = true) }
+                            if (goal != null) {
+                                val preferredDepositId = previous.id.removePrefix("goal-history-")
+                                val depositIndex = currentDeposits.indexOfFirst { it.id == preferredDepositId && it.goalId == goal.id }
+                                    .takeIf { it >= 0 } ?: currentDeposits.indexOfFirst { deposit ->
+                                        deposit.goalId == goal.id && deposit.amount == previous.amount &&
+                                            deposit.date == previous.date && deposit.title.ifBlank { if (deposit.isWithdrawal) "Retirada" else "Adição" } == previous.title
+                                    }
+                                if (depositIndex >= 0) {
+                                    val oldDeposit = currentDeposits[depositIndex]
+                                    val oldDelta = if (oldDeposit.isWithdrawal) -oldDeposit.amount else oldDeposit.amount
+                                    val newWithdrawal = !income
+                                    val newTitle = title.trim().ifBlank { if (newWithdrawal) "Retirada" else "Adição" }
+                                    val newDelta = if (newWithdrawal) -amount else amount
+                                    val updatedDeposits = currentDeposits.toMutableList().apply {
+                                        this[depositIndex] = oldDeposit.copy(amount = amount, date = transactionDate, isWithdrawal = newWithdrawal, title = newTitle)
+                                    }
+                                    pref[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(updatedDeposits)
+                                    pref[GOALS_KEY] = encodeGoals(currentGoals.map { if (it.id == goal.id) it.copy(saved = it.saved - oldDelta + newDelta) else it })
+                                    val currentTransactions = decodeTransactions(pref[TRANSACTIONS_KEY])
+                                    val updatedItem = item.copy(title = newTitle, category = "Meta: " + goal.title)
+                                    pref[TRANSACTIONS_KEY] = encodeTransactions(if (currentTransactions.any { it.id == updatedItem.id }) currentTransactions.map { if (it.id == updatedItem.id) updatedItem else it } else listOf(updatedItem) + currentTransactions)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    saveTransactions(if (previous == null) listOf(item) + transactions else transactions.map { if (it.id == item.id) item else it })
+                    scope.launch { context.financeDataStore.edit { pref ->
+                        pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]) + item.category); pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]).filterNot { it.equals(item.category, true) })
+                    } }
+                }
                 if (editing == null && frequency != "Nunca") {
                     val firstNext = advanceRecurrence(item.date, frequency)
                     scope.launch {
@@ -1460,7 +1495,7 @@ fun SettingsScreen(
                 Text("Cor principal", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Preto" to Color.Black, "Azul" to Color(0xFF1976D2)).forEach { (name,color) ->
-                        FilterChip(selected = accentName == name, onClick = { onAccentChange(name) }, label = { Text(name) }, leadingIcon = { Box(Modifier.size(17.dp).background(color, CircleShape)) })
+                        FilterChip(selected = accentName == name, onClick = { onAccentChange(name) }, label = { Text(name, color = if (name == "Preto") Color.White else MaterialTheme.colorScheme.onSurface) }, leadingIcon = { Box(Modifier.size(17.dp).background(color, CircleShape)) })
                     }
                     FilterChip(selected = accentName.startsWith("#"), onClick = { paletteTarget = "accent" }, label = { Text("Outras") })
                 }
