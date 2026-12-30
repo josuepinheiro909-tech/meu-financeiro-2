@@ -622,7 +622,7 @@ fun FinanceApp() {
                     NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos", color = gold) }, colors = navColors)
                     NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas", color = gold) }, colors = navColors)
                     NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.PieChart, null) }, label = { Text("Relatórios", color = gold) }, colors = navColors)
-                    NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Personalizar", color = gold) }, colors = navColors)
+                    NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Personalizar aplicativo", color = gold, maxLines = 1, fontSize = 9.sp) }, colors = navColors)
                 }
             }
         ) { padding ->
@@ -1039,7 +1039,6 @@ fun GoalsScreen(
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
     var movementTitle by remember { mutableStateOf("") }
-    var goalCalculation by remember { mutableStateOf("D") }
     var withdrawal by remember { mutableStateOf(false) }
     var showMoneyDialog by remember { mutableStateOf(false) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
@@ -1136,7 +1135,8 @@ fun GoalsScreen(
                             if (g.target > g.saved) (g.target - g.saved) / (if (days > 0) ((days + 29) / 30).coerceAtLeast(1) else 1) else 0.0
                         }
                         Text("Total do grupo: ${money.format(groupItems.sumOf { it.saved })} / ${money.format(groupItems.sumOf { it.target })}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 2.dp))
-                        Text("Necessário no grupo — dia: ${money.format(groupDaily)} • semana: ${money.format(groupWeekly)} • mês: ${money.format(groupMonthly)}", color = MaterialTheme.colorScheme.tertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 6.dp))
+                        val groupRequired = when (goalCalculation) { "D" -> groupDaily; "S" -> groupWeekly; else -> groupMonthly }
+                        Text("Necessário no grupo por ${when (goalCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" }}: ${money.format(groupRequired)}", color = MaterialTheme.colorScheme.tertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 6.dp))
                     }
                     if (groupName !in collapsedGoalGroups) {
                         items(groupItems, key = { it.id }) { goal ->
