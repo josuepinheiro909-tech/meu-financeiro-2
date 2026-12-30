@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.widget.RemoteViews
 import org.json.JSONArray
 
@@ -48,12 +47,10 @@ class FinanceGoalsWidgetProvider : AppWidgetProvider() {
                     val saved = goal?.optString("saved").orEmpty()
                     val target = goal?.optString("target").orEmpty()
                     val percent = (goal?.optInt("percent", 0) ?: 0).coerceIn(0, 100)
-                    val color = goal?.optLong("color", 0xFFD4AF37L) ?: 0xFFD4AF37L
                     views.setViewVisibility(itemId, android.view.View.VISIBLE)
                     views.setTextViewText(nameId, (emoji + " " + title).trim())
                     views.setTextViewText(percentId, "$percent%  •  $saved / $target")
                     views.setProgressBar(barId, 100, percent, false)
-                    views.setProgressBarTintList(barId, android.content.res.ColorStateList.valueOf(Color.rgb(((color shr 16) and 255).toInt(), ((color shr 8) and 255).toInt(), (color and 255).toInt())))
                 } else {
                     views.setViewVisibility(itemId, android.view.View.INVISIBLE)
                 }
