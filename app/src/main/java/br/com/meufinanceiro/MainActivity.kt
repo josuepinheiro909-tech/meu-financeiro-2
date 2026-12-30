@@ -501,6 +501,8 @@ fun FinanceApp() {
     var showGoal by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
     var openGoalId by remember { mutableStateOf<String?>(null) }
+    var openGroupManager by remember { mutableStateOf(false) }
+    var startGoalEditing by remember { mutableStateOf(false) }
     var collapsedGoalGroups by remember { mutableStateOf(setOf<String>()) }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
 
@@ -646,10 +648,18 @@ fun FinanceApp() {
         Scaffold(
             containerColor = Color.Transparent,
             floatingActionButton = {
-                if (tab == 1 || tab == 2) FloatingActionButton(
-                    onClick = { if (tab == 2) { editingGoal = null; showGoal = true } else { editing = null; showTransaction = true } },
-                    containerColor = accentColor
-                ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
+                if (tab == 1) FloatingActionButton(onClick = { editing = null; showTransaction = true }, containerColor = accentColor) { Icon(Icons.Default.Add, contentDescription = "Adicionar lançamento") }
+                if (tab == 2) {
+                    var goalActionsExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        FloatingActionButton(onClick = { goalActionsExpanded = true }, containerColor = accentColor) { Icon(Icons.Default.Add, contentDescription = "Opções de metas") }
+                        DropdownMenu(expanded = goalActionsExpanded, onDismissRequest = { goalActionsExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Meta") }, onClick = { goalActionsExpanded = false; editingGoal = null; showGoal = true })
+                            DropdownMenuItem(text = { Text("Grupo") }, onClick = { goalActionsExpanded = false; openGroupManager = true })
+                            DropdownMenuItem(text = { Text("Editar") }, onClick = { goalActionsExpanded = false; startGoalEditing = true })
+                        }
+                    }
+                }
             },
             bottomBar = {
                 NavigationBar(containerColor = appBackground) {
@@ -676,7 +686,7 @@ fun FinanceApp() {
                 when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), homeIncomeColor, homeExpenseColor, boxColor, boxOpacity, onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
                 1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> deleteTransactionsAndGoalHistory(listOf(t)) }, onDeleteMany = { selected -> deleteTransactionsAndGoalHistory(selected) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
-                2 -> GoalsScreen(goals, deposits, money, savedGoalQuickAmounts, collapsedGoalGroups = collapsedGoalGroups, onCollapsedGroupsChange = { collapsedGoalGroups = it }, modifier = Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
+                2 -> GoalsScreen(goals, deposits, money, savedGoalQuickAmounts, openGroupManager = openGroupManager, onGroupManagerHandled = { openGroupManager = false }, startGoalEditing = startGoalEditing, onGoalEditingHandled = { startGoalEditing = false }, collapsedGoalGroups = collapsedGoalGroups, onCollapsedGroupsChange = { collapsedGoalGroups = it }, modifier = Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
                     moveGoalMoney(goal.id, amount, withdrawal, title)
                 }, onDelete = { goal ->
                     deleteGoals(setOf(goal.id))
@@ -1065,6 +1075,10 @@ fun GoalsScreen(
     deposits: List<GoalDeposit>,
     money: NumberFormat,
     quickAmounts: List<Int>,
+    openGroupManager: Boolean,
+    onGroupManagerHandled: () -> Unit,
+    startGoalEditing: Boolean,
+    onGoalEditingHandled: () -> Unit,
     collapsedGoalGroups: Set<String>,
     onCollapsedGroupsChange: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
@@ -1104,6 +1118,8 @@ fun GoalsScreen(
             onOpenGoalHandled()
         }
     }
+    LaunchedEffect(openGroupManager) { if (openGroupManager) { newGroupName = ""; showCreateGroupDialog = true; onGroupManagerHandled() } }
+    LaunchedEffect(startGoalEditing) { if (startGoalEditing) { selectingGoals = true; selectedGoalIds = emptySet(); onGoalEditingHandled() } }
     val currentGoal = goals.firstOrNull { it.id == selectedGoalId }
     BackHandler(enabled = selectingGoals && currentGoal == null) { selectingGoals = false; selectedGoalIds = emptySet() }
     BackHandler(enabled = currentGoal != null) { selectedGoalId = null }
