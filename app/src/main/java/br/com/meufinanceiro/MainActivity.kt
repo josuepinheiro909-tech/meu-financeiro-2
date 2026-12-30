@@ -117,6 +117,16 @@ private fun financialColor(value: Double, neutral: Color = Color(0xFF8CCBFF)): C
     else -> neutral
 }
 
+@Composable
+private fun Modifier.cardFadeOnDoubleTap(): Modifier {
+    var opacity by remember { mutableFloatStateOf(1f) }
+    return this.graphicsLayer { alpha = opacity }.pointerInput(Unit) {
+        detectTapGestures(onDoubleTap = {
+            opacity = if (opacity <= 0.01f) 1f else (opacity - 0.33f).coerceAtLeast(0.01f)
+        })
+    }
+}
+
 private fun hashPin(pin: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(pin.toByteArray()).joinToString("") { "%02x".format(it) }
 
 private fun centsInput(raw: String): String = raw.filter { it.isDigit() }.take(15)
@@ -513,13 +523,13 @@ fun FinanceApp() {
         colorScheme = if (darkUi) darkColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
             secondaryContainer = accentColor, onSecondaryContainer = onAccentColor,
-            background = appBackground, surface = boxColor.copy(alpha = boxOpacity), onBackground = Color.White, onSurface = onBoxColor,
-            surfaceVariant = boxColor.copy(alpha = boxOpacity), onSurfaceVariant = onBoxColor.copy(alpha = 0.78f), tertiary = numberColor, outline = Color(0xFF454B58)
+            background = appBackground, surface = boxColor, onBackground = Color.White, onSurface = Color.White,
+            surfaceVariant = boxColor, onSurfaceVariant = Color.White.copy(alpha = 0.78f), tertiary = numberColor, outline = Color(0xFF454B58)
         ) else lightColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
             secondaryContainer = accentColor, onSecondaryContainer = onAccentColor,
-            background = appBackground, surface = boxColor.copy(alpha = boxOpacity), onBackground = Color(0xFF171717), onSurface = onBoxColor,
-            surfaceVariant = boxColor.copy(alpha = boxOpacity), onSurfaceVariant = onBoxColor.copy(alpha = 0.78f), tertiary = numberColor, outline = Color(0xFFB9BEC8)
+            background = appBackground, surface = boxColor, onBackground = Color(0xFF171717), onSurface = onBoxColor,
+            surfaceVariant = boxColor, onSurfaceVariant = onBoxColor.copy(alpha = 0.78f), tertiary = numberColor, outline = Color(0xFFB9BEC8)
         ),
         shapes = Shapes(
             extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
@@ -730,7 +740,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
                 Text("Visão geral das suas finanças", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+        Card(Modifier.cardFadeOnDoubleTap(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("SALDO DISPONÍVEL", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Text(money.format(balance), color = MaterialTheme.colorScheme.tertiary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -738,7 +748,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Card(Modifier.weight(1f), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Green.copy(alpha = 0f))) {
+            Card(Modifier.weight(1f).cardFadeOnDoubleTap(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Green.copy(alpha = 0f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Entradas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalIncome), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
@@ -851,12 +861,12 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                         FilledTonalButton(onClick = { selectingTransactions = true; selectedTransactionIds = emptySet() }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = actionChipColor, contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Selecionar", fontSize = 11.sp) }
                     }
                 } else {
-                    OutlinedButton(onClick = {
+                    FilledTonalButton(onClick = {
                         val visibleIds = selectableFiltered.map { it.id }.toSet()
                         selectedTransactionIds = if (visibleIds.isNotEmpty() && visibleIds.all { it in selectedTransactionIds }) selectedTransactionIds - visibleIds else selectedTransactionIds + visibleIds
-                    }, modifier = Modifier.weight(1f)) { Text(if (selectableFiltered.isNotEmpty() && selectableFiltered.all { it.id in selectedTransactionIds }) "Desmarcar todos" else "Selecionar todos") }
-                    OutlinedButton(onClick = { selectingTransactions = false; selectedTransactionIds = emptySet() }, modifier = Modifier.weight(1f)) { Text("Cancelar") }
-                    OutlinedButton(onClick = { confirmBulkDelete = true }, enabled = selectedTransactionIds.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Excluir (${selectedTransactionIds.size})", color = Red) }
+                    }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color.Gray.copy(alpha = 0.40f), contentColor = MaterialTheme.colorScheme.onSurface)) { Text(if (selectableFiltered.isNotEmpty() && selectableFiltered.all { it.id in selectedTransactionIds }) "Desmarcar" else "Selecionar todos", fontSize = 10.sp) }
+                    FilledTonalButton(onClick = { selectingTransactions = false; selectedTransactionIds = emptySet() }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color.Gray.copy(alpha = 0.40f), contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Cancelar", fontSize = 10.sp) }
+                    FilledTonalButton(onClick = { confirmBulkDelete = true }, enabled = selectedTransactionIds.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color.Gray.copy(alpha = 0.40f), contentColor = Red)) { Text("Excluir (${selectedTransactionIds.size})", fontSize = 10.sp) }
                 }
             }
         }
@@ -875,7 +885,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
         if (filter == "Repetições") {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(safeRecurrences, key = { "rec_" + it.id }) { rule ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Card(Modifier.fillMaxWidth().cardFadeOnDoubleTap(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(rule.title.ifBlank { rule.category }, fontWeight = FontWeight.SemiBold)
@@ -1053,10 +1063,24 @@ fun GoalsScreen(
                             Text(groupName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${groupItems.size} meta(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
+                        val groupDaily = groupItems.sumOf { g ->
+                            val days = if (g.deadline > System.currentTimeMillis()) ((g.deadline - System.currentTimeMillis()) / 86400000L + 1).coerceAtLeast(1) else 0L
+                            if (days > 0 && g.target > g.saved) (g.target - g.saved) / days else 0.0
+                        }
+                        val groupWeekly = groupItems.sumOf { g ->
+                            val days = if (g.deadline > System.currentTimeMillis()) ((g.deadline - System.currentTimeMillis()) / 86400000L + 1).coerceAtLeast(1) else 0L
+                            if (days > 0 && g.target > g.saved) (g.target - g.saved) / ((days + 6) / 7).coerceAtLeast(1) else 0.0
+                        }
+                        val groupMonthly = groupItems.sumOf { g ->
+                            val days = if (g.deadline > System.currentTimeMillis()) ((g.deadline - System.currentTimeMillis()) / 86400000L + 1).coerceAtLeast(1) else 0L
+                            if (g.target > g.saved) (g.target - g.saved) / (if (days > 0) ((days + 29) / 30).coerceAtLeast(1) else 1) else 0.0
+                        }
+                        Text("Total do grupo: ${money.format(groupItems.sumOf { it.saved })} / ${money.format(groupItems.sumOf { it.target })}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 2.dp))
+                        Text("Necessário no grupo — dia: ${money.format(groupDaily)} • semana: ${money.format(groupWeekly)} • mês: ${money.format(groupMonthly)}", color = MaterialTheme.colorScheme.tertiary, fontSize = 11.sp, modifier = Modifier.padding(start = 44.dp, bottom = 6.dp))
                     }
                     if (groupName !in collapsedGoalGroups) {
                         items(groupItems, key = { it.id }) { goal ->
-                            Card(Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Card(Modifier.fillMaxWidth().animateItem().cardFadeOnDoubleTap().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                                     Column(Modifier.weight(1f)) {
@@ -1395,19 +1419,19 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Minutos", "Horas", "Dias", "Semanas", "Meses").forEach { option ->
-                FilterChip(selected = period == option, onClick = { period = option; selectedIndex = -1 }, label = { Text(option) })
-            }
-        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 val chartArrowRotation by animateFloatAsState(if (chartExpanded) 180f else 0f, animationSpec = tween(220), label = "report-chart-arrow")
-                Row(Modifier.fillMaxWidth().clickable { chartExpanded = !chartExpanded }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Entradas e despesas", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().clickable { chartExpanded = !chartExpanded; if (chartExpanded) selectedIndex = -1 }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Gráfico", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Icon(Icons.Default.ExpandMore, contentDescription = if (chartExpanded) "Recolher gráfico" else "Expandir gráfico", tint = Accent, modifier = Modifier.graphicsLayer { rotationZ = chartArrowRotation })
                 }
                 if (chartExpanded) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Minutos", "Horas", "Dias", "Semanas", "Meses").forEach { option ->
+                        FilterChip(selected = period == option, onClick = { period = option; selectedIndex = -1 }, label = { Text(option) })
+                    }
+                }
                 Text(when (period) {
                     "Minutos" -> "Última hora, dividida em intervalos de 5 minutos"
                     "Horas" -> "Hoje, separado por hora"
@@ -1701,18 +1725,7 @@ fun SettingsScreen(
                 AppearanceColorRow("Caixas e cartões", "Fundos dos painéis e cartões",
                     if (boxColorName == "Padrão") { if (themeMode == "Claro") Color.White else Color(0xFF242424) } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424)),
                     { onBoxColorChange("Padrão") }, { paletteTarget = "boxes" })
-                Row(Modifier.fillMaxWidth().clickable {
-                    val next = when (boxOpacity) { 100 -> 67; 67 -> 34; 34 -> 1; else -> 100 }
-                    onBoxOpacityChange(next)
-                }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Transparência dos cartões", fontWeight = FontWeight.Medium)
-                        Text("Toque para alternar: 100% → 67% → 34% → 1% → 100%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    }
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = boxOpacity / 100f)) {
-                        Text("$boxOpacity%", modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
-                    }
-                }
+                Text("Transparência individual: dê dois toques rápidos em qualquer cartão para reduzir 33%. Ao chegar a 1%, o próximo ciclo volta a 100%.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 AppearanceColorRow("Fundo do aplicativo", "Cor atrás das telas",
                     if (backgroundName == "Preto") Color.Black else runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black),
                     { onBackgroundChange("Preto") }, { paletteTarget = "background" })
@@ -1781,7 +1794,7 @@ fun SettingsScreen(
             title = { Text("Personalizar " + title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Escolha uma cor", fontWeight = FontWeight.SemiBold)
+                    Text("Escolha uma cor (incluindo branco)", fontWeight = FontWeight.SemiBold)
                     palette.chunked(6).forEach { line ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             line.forEach { swatch ->
