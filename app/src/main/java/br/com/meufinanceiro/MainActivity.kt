@@ -819,9 +819,10 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!selectingTransactions) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilledTonalButton(onClick = { showEditPicker = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Icon(Icons.Default.Edit, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Editar", fontSize = 11.sp) }
-                        FilledTonalButton(onClick = { showDeletePicker = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp), colors = ButtonDefaults.filledTonalButtonColors(contentColor = Color.Black)) { Icon(Icons.Default.Delete, null, tint = Color.Black, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Excluir", color = Color.Black, fontSize = 11.sp) }
-                        FilledTonalButton(onClick = { selectingTransactions = true; selectedTransactionIds = emptySet() }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("Selecionar", fontSize = 11.sp) }
+                        val actionChipColor = Color.Gray.copy(alpha = 0.40f)
+                        FilledTonalButton(onClick = { showEditPicker = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = actionChipColor, contentColor = MaterialTheme.colorScheme.onSurface)) { Icon(Icons.Default.Edit, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Editar", fontSize = 11.sp) }
+                        FilledTonalButton(onClick = { showDeletePicker = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = actionChipColor, contentColor = Color.Black)) { Icon(Icons.Default.Delete, null, tint = Color.Black, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Excluir", color = Color.Black, fontSize = 11.sp) }
+                        FilledTonalButton(onClick = { selectingTransactions = true; selectedTransactionIds = emptySet() }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = actionChipColor, contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Selecionar", fontSize = 11.sp) }
                     }
                 } else {
                     OutlinedButton(onClick = {
