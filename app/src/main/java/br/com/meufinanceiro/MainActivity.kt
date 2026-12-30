@@ -150,7 +150,7 @@ private class MoneyVisualTransformation : VisualTransformation {
 
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long, val goalId: String? = null)
-data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L, val group: String = "")
+data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L, val group: String = "", val color: Long = 0xFF8B80F9)
 data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false, val title: String = "")
 
 private fun encodeTransactions(items: List<Transaction>): String = JSONArray().apply {
@@ -205,7 +205,7 @@ private fun advanceRecurrence(time: Long, frequency: String): Long =
 
 private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
     items.forEach { g -> put(JSONObject().apply {
-        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji); put("deadline", g.deadline); put("group", g.group)
+        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji); put("deadline", g.deadline); put("group", g.group); put("color", g.color)
     }) }
 }.toString()
 
@@ -301,7 +301,7 @@ private fun decodeGoals(raw: String?): List<Goal> = try {
         val a = JSONArray(raw)
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
             Goal(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
-                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"), o.optLong("deadline", 0L), o.optString("group", ""))
+                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"), o.optLong("deadline", 0L), o.optString("group", ""), o.optLong("color", 0xFF8B80F9))
         } }
     }
 } catch (_: Exception) { emptyList() }
@@ -510,7 +510,7 @@ fun FinanceApp() {
         Scaffold(
             containerColor = appBackground.copy(alpha = 1f),
             floatingActionButton = {
-                if (tab == 0 || tab == 1 || tab == 2) FloatingActionButton(
+                if (tab == 1 || tab == 2) FloatingActionButton(
                     onClick = { if (tab == 2) { editingGoal = null; showGoal = true } else { editing = null; showTransaction = true } },
                     containerColor = accentColor
                 ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
@@ -685,22 +685,24 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
     var goalsExpanded by remember { mutableStateOf(true) }
     val now = System.currentTimeMillis()
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Surface(shape = RoundedCornerShape(15.dp), color = Accent) {
-                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Color.White, modifier = Modifier.padding(10.dp).size(25.dp))
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("MEU", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Text("Financeiro", color = MaterialTheme.colorScheme.onSurface, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Text("MEU", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+            Text("Financeiro", color = Accent, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Accent), shape = RoundedCornerShape(20.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Saldo disponível", color = Color.White.copy(alpha = 0.88f))
+                    Text(money.format(balance), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                }
+                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text("Saldo disponível", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(money.format(balance), color = financialColor(balance), fontSize = 32.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniCard("Entradas", money.format(transactions.filter { it.income }.sumOf { it.amount }), Green, Modifier.weight(1f))
-            MiniCard("Despesas", money.format(transactions.filter { !it.income }.sumOf { it.amount }), Red, Modifier.weight(1f))
+            MiniCard("Entradas", money.format(transactions.filter { it.income }.sumOf { it.amount }), Color(0xFF8CCBFF), Modifier.weight(1f))
+            MiniCard("Despesas", money.format(transactions.filter { !it.income }.sumOf { it.amount }), Color(0xFF8CCBFF), Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -719,14 +721,14 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
         if (goalsExpanded) {
         if (goals.isEmpty()) Text("Suas metas aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         goals.forEach { goal ->
-            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onGoalClick(goal) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onGoalClick(goal) }, colors = CardDefaults.cardColors(containerColor = Color(goal.color).copy(alpha = 0.13f))) {
                 Column(Modifier.padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                         Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(top = 7.dp))
-                    Text(money.format(goal.saved) + " de " + money.format(goal.target), color = financialColor(goal.saved), fontSize = 12.sp)
+                    Text(money.format(goal.saved) + " de " + money.format(goal.target), color = if (goal.saved == 0.0) Color.White else financialColor(goal.saved), fontSize = 12.sp)
                     val remaining = (goal.target - goal.saved).coerceAtLeast(0.0)
                     val daysLeft = if (goal.deadline > now) ((goal.deadline - now) / 86400000L + 1).coerceAtLeast(1) else 0L
                     val divisor = when (goalCalculation) {
@@ -1379,10 +1381,6 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     }
                 }
                 if (items.isEmpty()) Text("Adicione um lançamento para visualizar o gráfico.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("● Entradas", color = Green, fontSize = 11.sp)
-                    Text("● Despesas", color = Red, fontSize = 11.sp)
-                }
                 Text("Toque em uma coluna para consultar os valores daquele período.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
@@ -1418,9 +1416,9 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                         SummaryCard("Valor total", money.format(totalTarget), Accent)
                         SummaryCard("Metas criadas", goals.size.toString(), Accent)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.weight(1f)) { SummaryCard("D", money.format(requiredPerDay), Accent) }
-                            Box(Modifier.weight(1f)) { SummaryCard("S", money.format(requiredPerWeek), Accent) }
-                            Box(Modifier.weight(1f)) { SummaryCard("M", money.format(requiredPerMonth), Accent) }
+                            CompactGoalRate("Diário", money.format(requiredPerDay), Modifier.weight(1f))
+                            CompactGoalRate("Semanal", money.format(requiredPerWeek), Modifier.weight(1f))
+                            CompactGoalRate("Mensal", money.format(requiredPerMonth), Modifier.weight(1f))
                         }
                         SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved))
                     }
@@ -1431,7 +1429,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { categoriesExpanded = !categoriesExpanded }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Categoria", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("Categorias", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Icon(Icons.Default.ExpandMore, contentDescription = "Recolher ou expandir categorias", modifier = Modifier.graphicsLayer { rotationZ = if (categoriesExpanded) 180f else 0f })
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = categoriesExpanded) {
@@ -1451,6 +1449,16 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun CompactGoalRate(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(value, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -1825,16 +1833,25 @@ fun QuickAmountSettingsDialog(quickAmounts: List<Int>, onSave: (List<Int>) -> Un
 
 
 @Composable
-fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> Unit, onSave: (String, Double, String, Long, String) -> Unit) {
+fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> Unit, onSave: (String, Double, String, Long, String, Long) -> Unit) {
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
     var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
     var deadline by remember(existing?.id) { mutableLongStateOf(existing?.deadline ?: 0L) }
+    var selectedColor by remember(existing?.id) { mutableLongStateOf(existing?.color ?: 0xFF8B80F9) }
     val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(title,{title=it},label={Text("Nome")},singleLine=true)
             OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),visualTransformation=MoneyVisualTransformation())
+            Text("Cor da meta", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                listOf(0xFF8B80F9,0xFF64B5F6,0xFF4DD0E1,0xFF66BB6A,0xFFFFB74D,0xFFEC407A,0xFFAB8CE8).forEach { colorValue ->
+                    Surface(shape = CircleShape, color = Color(colorValue), modifier = Modifier.size(30.dp).clickable { selectedColor = colorValue }) {
+                        if (selectedColor == colorValue) Icon(Icons.Default.CheckCircle, contentDescription = "Cor selecionada", tint = Color.White, modifier = Modifier.padding(5.dp))
+                    }
+                }
+            }
             Text("Ícone", fontWeight = FontWeight.SemiBold)
             OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Ícone personalizado") }, singleLine = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1852,7 +1869,7 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
                 if (deadline > 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
             }
         } },
-        confirmButton={ TextButton(enabled = title.isNotBlank() && parseMoney(target) != null, onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,existing?.group.orEmpty()) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
+        confirmButton={ TextButton(enabled = title.isNotBlank() && parseMoney(target) != null, onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,existing?.group.orEmpty(), selectedColor) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
         dismissButton={ TextButton(onClick=onDismiss) { Text("Cancelar") } })
 }
 
