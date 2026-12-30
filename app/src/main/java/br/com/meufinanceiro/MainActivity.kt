@@ -1652,7 +1652,12 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                 if (goalMode && existing == null) {
                     val chosenGoal = goals.firstOrNull { it.id == selectedGoalId }
                     Box {
-                        OutlinedButton(onClick = { goalMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = goals.isNotEmpty()) { Text(chosenGoal?.let { it.emoji + "  " + it.title + "  ⌄" } ?: "Escolher meta  ⌄  (toque para abrir)") }
+                        OutlinedButton(onClick = { goalMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = goals.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(chosenGoal?.let { it.emoji + "  " + it.title } ?: "Escolher meta", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Icon(Icons.Default.ExpandMore, contentDescription = "Escolher meta")
+                            }
+                        }
                         DropdownMenu(expanded = goalMenuExpanded, onDismissRequest = { goalMenuExpanded = false }) {
                             goals.forEach { goal -> DropdownMenuItem(text = { Text(goal.emoji + "  " + goal.title) }, onClick = { selectedGoalId = goal.id; goalMenuExpanded = false }) }
                         }
