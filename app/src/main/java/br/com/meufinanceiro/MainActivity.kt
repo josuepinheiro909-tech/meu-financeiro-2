@@ -122,14 +122,11 @@ private fun Modifier.cardFadeOnDoubleTap(cardKey: String): Modifier {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("card_opacity", Context.MODE_PRIVATE) }
     var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, 1f).coerceIn(0.01f, 1f)) }
-    return this.pointerInput(cardKey) {
+    return this.graphicsLayer { alpha = opacity }.pointerInput(cardKey) {
         detectTapGestures(onDoubleTap = {
             opacity = if (opacity <= 0.0101f) 1f else (opacity - 0.33f).coerceAtLeast(0.01f)
             preferences.edit().putFloat(cardKey, opacity).apply()
         })
-    }.drawBehind {
-        // The card's own content is drawn separately; only its backdrop fades.
-        drawRect(Color.Black.copy(alpha = 0f))
     }
 }
 
@@ -794,20 +791,19 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
     val totalExpenses = transactions.filter { !it.income }.sumOf { it.amount }
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
-            }
-            Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text("Visão geral", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, color = Color(0xFFD4AF37))
+                Text("Meu Financeiro", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, color = Color(0xFFD4AF37))
                 Text("Visão geral das suas finanças", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
         Card(Modifier.fillMaxWidth().cardFadeOnDoubleTap("home-balance"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(24.dp)) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("SALDO DISPONÍVEL", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                Text(money.format(balance), color = MaterialTheme.colorScheme.tertiary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                Text("Resultado das suas entradas e despesas", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("SALDO DISPONÍVEL", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Text(money.format(balance), color = MaterialTheme.colorScheme.tertiary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Text("Resultado das suas entradas e despesas", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 12.sp)
+                }
+                Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Saldo", tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f), modifier = Modifier.size(52.dp))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1043,6 +1039,7 @@ fun GoalsScreen(
     var selected by remember { mutableStateOf<Goal?>(null) }
     var amount by remember { mutableStateOf("") }
     var movementTitle by remember { mutableStateOf("") }
+    var goalCalculation by remember { mutableStateOf("D") }
     var withdrawal by remember { mutableStateOf(false) }
     var showMoneyDialog by remember { mutableStateOf(false) }
     var confirmNegativeWithdrawal by remember { mutableStateOf<Double?>(null) }
@@ -1223,11 +1220,20 @@ fun GoalsScreen(
                         val days = ((goal.deadline - System.currentTimeMillis()) / 86400000L + 1).coerceAtLeast(1)
                         val weeks = ((days + 6) / 7).coerceAtLeast(1)
                         val months = ((days + 29) / 30).coerceAtLeast(1)
-                        Text("Por dia: ${money.format(remaining / days)}", color = MaterialTheme.colorScheme.tertiary, fontSize = 13.sp)
-                        Text("Por semana: ${money.format(remaining / weeks)}", color = MaterialTheme.colorScheme.tertiary, fontSize = 13.sp)
-                        Text("Por mês: ${money.format(remaining / months)}", color = MaterialTheme.colorScheme.tertiary, fontSize = 13.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf("D" to "Dia", "S" to "Semana", "M" to "Mês").forEach { (key, label) ->
+                                FilterChip(selected = goalCalculation == key, onClick = { goalCalculation = key }, label = { Text(label, fontSize = 11.sp) }, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        val required = when (goalCalculation) { "D" -> remaining / days; "S" -> remaining / weeks; else -> remaining / months }
+                        Text("Necessário por ${when (goalCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" }}: ${money.format(required)}", color = MaterialTheme.colorScheme.tertiary, fontSize = 13.sp)
                     } else {
-                        Text("Por mês: ${money.format(remaining)} (valor restante total)", color = MaterialTheme.colorScheme.tertiary, fontSize = 13.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf("D" to "Dia", "S" to "Semana", "M" to "Mês").forEach { (key, label) ->
+                                FilterChip(selected = goalCalculation == key, onClick = { goalCalculation = key }, label = { Text(label, fontSize = 11.sp) }, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        Text("Necessário por mês: ${money.format(remaining)} (valor restante total)", color = MaterialTheme.colorScheme.tertiary, fontSize = 13.sp)
                     }
                 }
             }
@@ -1395,6 +1401,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     var selectedIndex by remember { mutableIntStateOf(-1) }
     var summaryExpanded by remember { mutableStateOf(true) }
     var goalsReportExpanded by remember { mutableStateOf(true) }
+    var goalReportCalculation by remember { mutableStateOf("D") }
     var categoriesExpanded by remember { mutableStateOf(true) }
     var editingCategoryOrder by remember { mutableStateOf(false) }
     var chartScale by remember { mutableFloatStateOf(1f) }
@@ -1595,11 +1602,13 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                         SummaryCard("Valor total", money.format(totalTarget), MaterialTheme.colorScheme.tertiary)
                         SummaryCard("Metas criadas", goals.size.toString(), MaterialTheme.colorScheme.tertiary)
                         Text("Necessário por", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CompactGoalRate("Dia", money.format(requiredPerDay), Modifier.weight(1f))
-                            CompactGoalRate("Semana", money.format(requiredPerWeek), Modifier.weight(1f))
-                            CompactGoalRate("Mês", money.format(requiredPerMonth), Modifier.weight(1f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf("D" to "Dia", "S" to "Semana", "M" to "Mês").forEach { (key, label) ->
+                                FilterChip(selected = goalReportCalculation == key, onClick = { goalReportCalculation = key }, label = { Text(label, fontSize = 11.sp) }, modifier = Modifier.weight(1f))
+                            }
                         }
+                        val requiredGoalValue = when (goalReportCalculation) { "D" -> requiredPerDay; "S" -> requiredPerWeek; else -> requiredPerMonth }
+                        SummaryCard("Valor necessário por ${when (goalReportCalculation) { "D" -> "dia"; "S" -> "semana"; else -> "mês" }}", money.format(requiredGoalValue), MaterialTheme.colorScheme.tertiary)
                         SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved, MaterialTheme.colorScheme.tertiary))
                     }
                 }
