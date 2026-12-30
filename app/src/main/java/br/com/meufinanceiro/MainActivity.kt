@@ -1400,11 +1400,12 @@ fun GoalsScreen(
                     groupNames.forEach { name ->
                         var groupNameDraft by remember(name) { mutableStateOf(name) }
                         var groupIconDraft by remember(name) { mutableStateOf(goals.firstOrNull { it.group.trim() == name }?.groupIcon ?: "📁") }
+                        var groupColorDraft by remember(name) { mutableLongStateOf(goals.firstOrNull { it.group.trim() == name }?.color ?: 0xFF62696E) }
                         var editingThisGroup by remember(name) { mutableStateOf(false) }
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(name, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { editingThisGroup = !editingThisGroup; groupNameDraft = name; groupIconDraft = goals.firstOrNull { it.group.trim() == name }?.groupIcon ?: "📁" }) { Text(if (editingThisGroup) "Fechar" else "Editar") }
+                                TextButton(onClick = { editingThisGroup = !editingThisGroup; groupNameDraft = name; groupIconDraft = goals.firstOrNull { it.group.trim() == name }?.groupIcon ?: "📁"; groupColorDraft = goals.firstOrNull { it.group.trim() == name }?.color ?: 0xFF62696E }) { Text(if (editingThisGroup) "Fechar" else "Editar") }
                             }
                             if (editingThisGroup) {
                                 OutlinedTextField(groupNameDraft, { groupNameDraft = it }, label = { Text("Nome do grupo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1413,10 +1414,18 @@ fun GoalsScreen(
                                     FilledTonalIconButton(onClick = { groupIconDraft = "" }) { Icon(Icons.Default.Add, contentDescription = "Adicionar ícone personalizado") }
                                 }
                                 Text("Digite ou cole um emoji no campo de ícone.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                Text("Cor do cartão do grupo", fontWeight = FontWeight.SemiBold, color = Color.White)
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(0xFFE7BFC0,0xFFEBC9B8,0xFFF0E0B8,0xFFB7C7A8,0xFFB5D0C9,0xFFB7CEDF,0xFFC6B4D6,0xFFD5B6CC,0xFFD4C3B5,0xFFA8B8BF).forEach { swatch ->
+                                        Surface(shape = CircleShape, color = Color(swatch), modifier = Modifier.size(30.dp).clickable { groupColorDraft = swatch }) {
+                                            if (groupColorDraft == swatch) Icon(Icons.Default.CheckCircle, contentDescription = "Cor selecionada", tint = Color.White, modifier = Modifier.padding(5.dp))
+                                        }
+                                    }
+                                }
                                 Button(enabled = groupNameDraft.isNotBlank() && groupNameDraft.trim() != "Sem grupo" && (groupNameDraft.trim().equals(name, true) || groupNames.none { it.equals(groupNameDraft.trim(), true) }) && groupIconDraft.isNotBlank(),
                                     onClick = {
                                         val renamed = groupNameDraft.trim()
-                                        onReorderGoals(goals.map { if (it.group.trim() == name) it.copy(group = renamed, groupIcon = groupIconDraft.trim()) else it })
+                                        onReorderGoals(goals.map { if (it.group.trim() == name) it.copy(group = renamed, groupIcon = groupIconDraft.trim(), color = groupColorDraft) else it })
                                         editingThisGroup = false
                                     }, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.fillMaxWidth()) { Text("Salvar alterações") }
                             }
