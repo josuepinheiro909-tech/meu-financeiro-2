@@ -676,15 +676,6 @@ fun FinanceApp() {
             }
         }
     }
-    if (showCreateGroupDialog) {
-        AlertDialog(onDismissRequest = { showCreateGroupDialog = false }, title = { Text("Criar grupo") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(newGroupName, { newGroupName = it }, label = { Text("Nome do grupo") }, placeholder = { Text("Ex.: Viagens, Casa, Projetos") }, singleLine = true)
-                Text("Depois, selecione as metas que deseja colocar neste grupo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            } },
-            confirmButton = { TextButton(enabled = newGroupName.isNotBlank() && newGroupName.trim() != "Sem grupo" && goals.none { it.group.equals(newGroupName.trim(), true) }, onClick = { pendingGroupName = newGroupName.trim(); selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Escolher metas") } },
-            dismissButton = { TextButton(onClick = { showCreateGroupDialog = false }) { Text("Cancelar") } })
-    }
 }
 
 
@@ -1170,6 +1161,15 @@ fun GoalsScreen(
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") }, text = { Text("Os lançamentos desta meta também serão excluídos.") },
             confirmButton = { TextButton(onClick = { onDelete(goal); selectedGoalId = null; deleteTarget = null }) { Text("Excluir") } },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } })
+    }
+    if (showCreateGroupDialog) {
+        AlertDialog(onDismissRequest = { showCreateGroupDialog = false }, title = { Text("Criar grupo") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(newGroupName, { newGroupName = it }, label = { Text("Nome do grupo") }, placeholder = { Text("Ex.: Viagens, Casa, Projetos") }, singleLine = true)
+                Text("Depois, selecione as metas que deseja colocar neste grupo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            } },
+            confirmButton = { TextButton(enabled = newGroupName.isNotBlank() && newGroupName.trim() != "Sem grupo" && goals.none { it.group.equals(newGroupName.trim(), true) }, onClick = { pendingGroupName = newGroupName.trim(); selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Escolher metas") } },
+            dismissButton = { TextButton(onClick = { showCreateGroupDialog = false }) { Text("Cancelar") } })
     }
 }
 
