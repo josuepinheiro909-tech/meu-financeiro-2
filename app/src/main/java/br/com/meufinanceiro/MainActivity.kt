@@ -945,8 +945,8 @@ fun GoalsScreen(
         if (currentGoal == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                if (!selectingGoals) TextButton(onClick = { newGroupName = ""; showCreateGroupDialog = true }) { Text("＋ Criar grupo") }
-                TextButton(onClick = { selectingGoals = !selectingGoals; selectedGoalIds = emptySet(); pendingGroupName = null }) { Text(if (selectingGoals) "Cancelar" else "Selecionar") }
+                if (!selectingGoals) TextButton(onClick = { newGroupName = ""; showCreateGroupDialog = true }) { Text("Grupos") }
+                else TextButton(onClick = { selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null }) { Text("Cancelar") }
             }
             if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (pendingGroupName != null) TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = {
@@ -985,7 +985,7 @@ fun GoalsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(groupName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${groupItems.size} meta(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            if (groupName != "Sem grupo" && !selectingGoals) TextButton(onClick = { pendingGroupName = groupName; selectingGoals = true; selectedGoalIds = emptySet() }) { Text("+ Metas", fontSize = 11.sp) }
+                            
                         }
                     }
                     if (groupName !in collapsedGoalGroups) {
@@ -1132,13 +1132,13 @@ fun GoalsScreen(
     }
     if (showDeadlineDialog && currentGoal != null) {
         val goal = currentGoal
-        AlertDialog(onDismissRequest = { showDeadlineDialog = false }, title = { Text("Alterar prazo") },
+        AlertDialog(onDismissRequest = { showDeadlineDialog = false; invalidDeadline = false }, title = { Text("Alterar prazo") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Escolha um prazo rápido ou informe uma data.")
                 if (invalidDeadline) Text("Data inválida. Use uma data real no formato DD/MM/AAAA, igual ou posterior a hoje.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,1); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }) { Text("1 mês") }
-                    OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,3); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); onChangeDeadline(goal,c.timeInMillis); showDeadlineDialog = false }) { Text("3 meses") }
+                    OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,1); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); deadlineText = SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(c.time); invalidDeadline = false }) { Text("1 mês") }
+                    OutlinedButton(onClick = { val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.MONTH,3); c.set(java.util.Calendar.HOUR_OF_DAY,23); c.set(java.util.Calendar.MINUTE,59); deadlineText = SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(c.time); invalidDeadline = false }) { Text("3 meses") }
                 }
                 OutlinedButton(onClick = {
                     val c = java.util.Calendar.getInstance()
@@ -1155,7 +1155,7 @@ fun GoalsScreen(
                     }
                 } catch (_: Exception) { invalidDeadline = true }
             }) { Text("Salvar prazo") } },
-            dismissButton = { TextButton(onClick = { onChangeDeadline(goal,0L); showDeadlineDialog = false; invalidDeadline = false }) { Text("Sem prazo") } })
+            dismissButton = { TextButton(onClick = { showDeadlineDialog = false; invalidDeadline = false }) { Text("Cancelar") } })
     }
     deleteTarget?.let { goal ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Excluir meta?") }, text = { Text("Os lançamentos desta meta também serão excluídos.") },
@@ -1190,7 +1190,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     val expenses = items.filter { !it.income }.sumOf { it.amount }
     val totalSaved = goals.sumOf { it.saved }
     val totalTarget = goals.sumOf { it.target }
-    val byCategory = items.filter { !it.income }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.toList().sortedByDescending { it.second }
+    val byCategory = items.groupBy { it.category.ifBlank { "Sem categoria" } }.toList().sortedByDescending { (_, entries) -> entries.sumOf { it.amount } }
     val now = System.currentTimeMillis()
     var period by remember { mutableStateOf("Horas") }
     var chartExpanded by remember { mutableStateOf(true) }
@@ -1390,12 +1390,14 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = goalsReportExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SummaryCard("Valor total", money.format(totalTarget), Accent)
                         SummaryCard("Metas criadas", goals.size.toString(), Accent)
-                        SummaryCard("Guardar por dia", money.format(requiredPerDay), Accent)
-                        SummaryCard("Guardar por semana", money.format(requiredPerWeek), Accent)
-                        SummaryCard("Guardar por mês", money.format(requiredPerMonth), Accent)
-                        SummaryCard("Total das metas", money.format(totalTarget), Accent)
-                        SummaryCard("Total acumulado das metas", money.format(totalSaved), financialColor(totalSaved))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.weight(1f)) { SummaryCard("D", money.format(requiredPerDay), Accent) }
+                            Box(Modifier.weight(1f)) { SummaryCard("S", money.format(requiredPerWeek), Accent) }
+                            Box(Modifier.weight(1f)) { SummaryCard("M", money.format(requiredPerMonth), Accent) }
+                        }
+                        SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved))
                     }
                 }
             }
@@ -1404,13 +1406,23 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { categoriesExpanded = !categoriesExpanded }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Despesas por categoria", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("Categoria", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Icon(Icons.Default.ExpandMore, contentDescription = "Recolher ou expandir categorias", modifier = Modifier.graphicsLayer { rotationZ = if (categoriesExpanded) 180f else 0f })
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = categoriesExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (byCategory.isEmpty()) Text("Ainda não há despesas registradas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        byCategory.forEach { (category, total) -> SummaryCard(category, money.format(total), Red) }
+                        if (byCategory.isEmpty()) Text("Ainda não há lançamentos por categoria.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        byCategory.forEach { (category, entries) ->
+                            val categoryIncome = entries.filter { it.income }.sumOf { it.amount }
+                            val categoryExpenses = entries.filter { !it.income }.sumOf { it.amount }
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(category, fontWeight = FontWeight.Bold)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Entradas", color = Green, fontSize = 12.sp); Text(money.format(categoryIncome), color = Green, fontWeight = FontWeight.SemiBold) }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Saídas", color = Red, fontSize = 12.sp); Text(money.format(categoryExpenses), color = Red, fontWeight = FontWeight.SemiBold) }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1494,7 +1506,7 @@ fun SettingsScreen(
                 Text("Aparência", fontWeight = FontWeight.Bold)
                 Text("Cor principal", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Preto" to Color.Black, "Azul" to Color(0xFF1976D2)).forEach { (name,color) ->
+                    listOf("Preto" to Color.Black, "Branco" to Color.White).forEach { (name,color) ->
                         FilterChip(selected = accentName == name, onClick = { onAccentChange(name) }, label = { Text(name, color = if (name == "Preto") Color.White else MaterialTheme.colorScheme.onSurface) }, leadingIcon = { Box(Modifier.size(17.dp).background(color, CircleShape)) })
                     }
                     FilterChip(selected = accentName.startsWith("#"), onClick = { paletteTarget = "accent" }, label = { Text("Outras") })
@@ -1502,7 +1514,7 @@ fun SettingsScreen(
                 Text("Cor de fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = { onBackgroundChange("Preto") }, modifier = Modifier.weight(1f)) { Text("Padrão") }
-                    OutlinedButton(onClick = { paletteTarget = "opacity" }, modifier = Modifier.weight(1f)) { Text("Transparência") }
+                    OutlinedButton(onClick = { paletteTarget = "opacity" }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) { Text("Transparência", maxLines = 1, softWrap = false, fontSize = 12.sp) }
                     OutlinedButton(onClick = { paletteTarget = "background" }, modifier = Modifier.weight(1f)) { Text("Outras") }
                 }
                 OutlinedButton(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
@@ -1798,18 +1810,18 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
     val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(title,{title=it},label={Text("Nome da meta")},singleLine=true)
-            Text("Escolha um símbolo ou digite um do seu teclado", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Símbolo personalizado") }, singleLine = true)
+            OutlinedTextField(title,{title=it},label={Text("Nome")},singleLine=true)
+            OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),visualTransformation=MoneyVisualTransformation())
+            Text("Ícone", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Ícone personalizado") }, singleLine = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("🎯", "💰", "🏠", "🚗", "🏍️", "✈️", "🎓", "💻", "📱", "🎮", "❤️", "🛍️", "📚", "🧳").forEach { option ->
                     FilterChip(selected = emoji == option, onClick = { emoji = option }, label = { Text(option) })
                 }
             }
-            OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor da meta (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),visualTransformation=MoneyVisualTransformation())
             if (!isMoneyInputValid(target)) Text("Digite somente números.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
             if (existing == null) {
-                Text("Prazo da meta", fontWeight = FontWeight.SemiBold)
+                Text("Definir meta", fontWeight = FontWeight.SemiBold)
                 OutlinedButton(onClick = {
                     val c = java.util.Calendar.getInstance().apply { if (deadline > 0L) timeInMillis = deadline }
                     DatePickerDialog(context, { _, y, m, d -> deadline = java.util.Calendar.getInstance().apply { set(y,m,d,23,59,59); set(java.util.Calendar.MILLISECOND,0) }.timeInMillis }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
