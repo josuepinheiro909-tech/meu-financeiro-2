@@ -610,7 +610,7 @@ fun FinanceApp() {
                 dismissButton = { TextButton(onClick = { showBackupFiles = false }) { Text("Fechar") } })
         }
         if (showTransaction) {
-            TransactionDialog(editing, savedCategories, goals, savedGoalQuickAmounts, onDeleteCategory = { category -> scope.launch { context.financeDataStore.edit { pref -> pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]) + category); pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]).filterNot { it.equals(category, true) }) } } }, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
+            TransactionDialog(editing, savedCategories, goals, savedGoalQuickAmounts, onDeleteCategory = { category -> scope.launch { context.financeDataStore.edit { pref -> pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[HIDDEN_CATEGORIES_KEY]) + category); pref[CATEGORIES_KEY] = encodeCategories(decodeCategories(pref[CATEGORIES_KEY]).filterNot { it.equals(category, true) }) } } }, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, onDismiss = { showTransaction = false; editing = null }, onMoveGoal = { goal, amount, withdrawal, title ->
                 moveGoalMoney(goal.id, amount, withdrawal, title)
                 showTransaction = false; editing = null
             }) { title, category, amount, income, frequency, transactionDate ->
@@ -1552,15 +1552,6 @@ fun SettingsScreen(
         Spacer(Modifier.height(12.dp))
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Valores adicionais", fontWeight = FontWeight.Bold)
-                Text("Configure até 4 atalhos, compartilhados entre entradas, despesas, adições e retiradas de metas.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Text(if (quickAmounts.isEmpty()) "Nenhum valor cadastrado." else quickAmounts.joinToString("  •  ") { "R$ $it" }, fontWeight = FontWeight.SemiBold)
-                Button(onClick = { showQuickAmountDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Personalizar valores") }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Segurança", fontWeight = FontWeight.Bold)
                 Text(if (pinEnabled) "Bloqueio por PIN ativado." else "Proteja a abertura do aplicativo com um PIN de 1 a 10 números.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1656,7 +1647,7 @@ fun SettingsRow(title: String, subtitle: String) {
 }
 
 @Composable
-fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, goals: List<Goal>, quickAmounts: List<Int>, onDeleteCategory: (String) -> Unit, onDismiss: () -> Unit, onMoveGoal: (Goal, Double, Boolean, String) -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
+fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>, goals: List<Goal>, quickAmounts: List<Int>, onDeleteCategory: (String) -> Unit, onSaveQuickAmounts: (List<Int>) -> Unit, onDismiss: () -> Unit, onMoveGoal: (Goal, Double, Boolean, String) -> Unit, onSave: (String, String, Double, Boolean, String, Long) -> Unit) {
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
     var goalMode by remember(existing?.id) { mutableStateOf(false) }
     var selectedGoalId by remember(existing?.id) { mutableStateOf(goals.firstOrNull()?.id) }
@@ -1669,6 +1660,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
     var managingCategories by remember { mutableStateOf(false) }
     var selectedCategories by remember { mutableStateOf(setOf<String>()) }
     var confirmDeleteCategories by remember { mutableStateOf(false) }
+    var showQuickAmountEditor by remember { mutableStateOf(false) }
     var transactionDate by remember(existing?.id) { mutableLongStateOf(existing?.date ?: System.currentTimeMillis()) }
     val context = LocalContext.current
     val dateLabel = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(transactionDate))
@@ -1699,8 +1691,13 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                 OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, placeholder = { Text("Ex.: Alimentação") }, singleLine = true)
                 if (suggestedCategories.isNotEmpty()) {
-                    OutlinedButton(onClick = { managingCategories = !managingCategories; selectedCategories = emptySet() }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (managingCategories) "Concluir gerenciamento" else "Gerenciar categorias")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { managingCategories = !managingCategories; selectedCategories = emptySet() }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text(if (managingCategories) "Concluir" else "Gerenciar categorias", maxLines = 1, fontSize = 11.sp)
+                        }
+                        OutlinedButton(onClick = { showQuickAmountEditor = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text("Valores rápidos", maxLines = 1, fontSize = 11.sp)
+                        }
                     }
                     if (managingCategories) {
                         Text("Marque as categorias que deseja remover das sugestões. Os lançamentos antigos serão mantidos.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -1772,6 +1769,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
             }
         }) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
+    if (showQuickAmountEditor) QuickAmountSettingsDialog(quickAmounts, onSaveQuickAmounts, onDismiss = { showQuickAmountEditor = false })
     if (confirmDeleteCategories) {
         AlertDialog(
             onDismissRequest = { confirmDeleteCategories = false },
