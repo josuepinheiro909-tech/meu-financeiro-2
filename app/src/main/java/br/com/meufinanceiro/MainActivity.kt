@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
@@ -234,11 +235,11 @@ private fun normalizeGoalTransferTransactions(
                 item.amount == deposit.amount &&
                 item.date == deposit.date &&
                 item.title == deposit.title &&
-                item.income != deposit.isWithdrawal
+                item.income != !deposit.isWithdrawal
         }
         if (index >= 0) {
             val item = normalized[index]
-            normalized[index] = item.copy(income = deposit.isWithdrawal)
+            normalized[index] = item.copy(income = !deposit.isWithdrawal)
             usedIds.add(item.id)
         }
     }
@@ -649,7 +650,10 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
     var goalsExpanded by remember { mutableStateOf(true) }
     val now = System.currentTimeMillis()
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-        Text("MEU FINANCEIRO", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(8.dp).size(20.dp)) }
+            Text("Meu Financeiro", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp)
+        }
         Spacer(Modifier.height(14.dp))
         Text("Saldo disponível", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(money.format(balance), color = financialColor(balance), fontSize = 32.sp, fontWeight = FontWeight.Bold)
@@ -797,7 +801,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { item ->
-                TransactionCard(item, money, selected = selectingTransactions && item.id in selectedTransactionIds, readOnly = item.category.startsWith("Meta:", ignoreCase = true)) {
+                TransactionCard(item, money, selected = selectingTransactions && item.id in selectedTransactionIds, readOnly = false) {
                     if (selectingTransactions) selectedTransactionIds = if (item.id in selectedTransactionIds) selectedTransactionIds - item.id else selectedTransactionIds + item.id
                     else onEdit(item)
                 }
@@ -807,9 +811,9 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     if (showEditPicker) {
         AlertDialog(onDismissRequest = { showEditPicker = false }, title = { Text("Escolher lançamento para editar") },
             text = {
-                if (ordinaryItems.isEmpty()) Text("Não há lançamentos comuns para editar. Movimentações de metas são gerenciadas na própria meta.")
+                if (safeItems.isEmpty()) Text("Não há lançamentos para editar.")
                 else LazyColumn {
-                    items(ordinaryItems, key = { "edit_" + it.id }) { item ->
+                    items(safeItems, key = { "edit_" + it.id }) { item ->
                         TextButton(onClick = { onEdit(item); showEditPicker = false }, modifier = Modifier.fillMaxWidth()) {
                             Text((if (item.income) "Entrada • " else "Despesa • ") + item.title + " • " + money.format(item.amount))
                         }
@@ -1600,6 +1604,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     }
                     if (goals.isEmpty()) Text("Crie uma meta antes de fazer um lançamento nela.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 } else {
+                OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(category, { category = it }, label = { Text("Categoria") }, placeholder = { Text("Ex.: Alimentação") }, singleLine = true)
                 if (suggestedCategories.isNotEmpty()) {
                     OutlinedButton(onClick = { managingCategories = !managingCategories; selectedCategories = emptySet() }, modifier = Modifier.fillMaxWidth()) {
@@ -1632,7 +1637,6 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                     }
                 }
                 }
-                OutlinedTextField(title, { title = it }, label = { Text("Descrição (opcional)") }, singleLine = true)
                 OutlinedTextField(amount, { amount = centsInput(it) }, label = { Text("Valor (R$)") }, placeholder = { Text("0,00") }, singleLine = true, isError = !isMoneyInputValid(amount), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = MoneyVisualTransformation())
                 if (quickAmounts.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1649,7 +1653,7 @@ fun TransactionDialog(existing: Transaction?, suggestedCategories: List<String>,
                 if (existing == null && !goalMode) {
                     Text("Repetir lançamento", fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Nunca", "Hora", "Dia", "Semana", "Mês").forEach { option -> FilterChip(selected = frequency == option, onClick = { frequency = option }, label = { Text(option) }) }
+                        listOf("Nunca", "Dia", "Semana", "Mês").forEach { option -> FilterChip(selected = frequency == option, onClick = { frequency = option }, label = { Text(option) }) }
                     }
                     if (frequency != "Nunca") {
                         Text("Primeiro lançamento: $dateLabel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
