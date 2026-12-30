@@ -491,6 +491,7 @@ fun FinanceApp() {
     MaterialTheme(
         colorScheme = if (darkUi) darkColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
+            secondaryContainer = accentColor, onSecondaryContainer = onAccentColor,
             background = appBackground, surface = Color(0xFF1C1F26), onBackground = Color.White, onSurface = Color.White,
             surfaceVariant = Color(0xFF292E38), onSurfaceVariant = Color(0xFFCDD2DC), outline = Color(0xFF454B58)
         ) else lightColorScheme(
