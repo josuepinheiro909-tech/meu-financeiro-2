@@ -678,7 +678,7 @@ fun FinanceApp() {
                 },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onReorderGoals = { reordered -> saveGoals(reordered) })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding), reportCategoryOrder = reportCategoryOrder, onCategoryOrderChange = { order -> scope.launch { context.financeDataStore.edit { it[REPORT_CATEGORY_ORDER_KEY] = encodeCategories(order) } } })
-                else -> SettingsScreen(Modifier.padding(padding), goals = goals, manualWidgetGoalIds = manualWidgetGoalIds, onWidgetGoalSelectionChange = { ids -> scope.launch { context.financeDataStore.edit { it[WIDGET_GOALS_KEY] = encodeCategories(ids) } } }, numberColorName = numberColorName, onNumberColorChange = { name -> scope.launch { context.financeDataStore.edit { it[NUMBER_COLOR_KEY] = name } } }, quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, boxColorName = boxColorName, onBoxColorChange = { name -> scope.launch { context.financeDataStore.edit { it[BOX_COLOR_KEY] = name } } }, boxOpacity = (boxOpacity * 100).toInt(), onBoxOpacityChange = { value -> scope.launch { context.financeDataStore.edit { it[BOX_OPACITY_KEY] = value.toString() } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
+                else -> SettingsScreen(Modifier.padding(padding), goals = goals, manualWidgetGoalIds = manualWidgetGoalIds, onWidgetGoalSelectionChange = { ids -> scope.launch { context.financeDataStore.edit { it[WIDGET_GOALS_KEY] = encodeCategories(ids) } } }, widgetMode = widgetMode, selectedWidgetGoalId = selectedWidgetGoalId, onWidgetModeChange = { mode -> scope.launch { context.financeDataStore.edit { it[WIDGET_MODE_KEY] = mode } } }, onWidgetGoalChange = { id -> scope.launch { context.financeDataStore.edit { it[WIDGET_SELECTED_GOAL_KEY] = id } } }, numberColorName = numberColorName, onNumberColorChange = { name -> scope.launch { context.financeDataStore.edit { it[NUMBER_COLOR_KEY] = name } } }, quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, boxColorName = boxColorName, onBoxColorChange = { name -> scope.launch { context.financeDataStore.edit { it[BOX_COLOR_KEY] = name } } }, boxOpacity = (boxOpacity * 100).toInt(), onBoxOpacityChange = { value -> scope.launch { context.financeDataStore.edit { it[BOX_OPACITY_KEY] = value.toString() } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
                 }
             }
         }
@@ -1749,6 +1749,10 @@ fun SettingsScreen(
     goals: List<Goal>,
     manualWidgetGoalIds: List<String>,
     onWidgetGoalSelectionChange: (List<String>) -> Unit,
+    widgetMode: String,
+    selectedWidgetGoalId: String,
+    onWidgetModeChange: (String) -> Unit,
+    onWidgetGoalChange: (String) -> Unit,
     numberColorName: String,
     onNumberColorChange: (String) -> Unit,
     quickAmounts: List<Int>,
@@ -1773,6 +1777,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     var paletteTarget by remember { mutableStateOf<String?>(null) }
     var settingsSection by remember { mutableStateOf("Visual") }
+    var widgetGoalMenuExpanded by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
     var showQuickAmountDialog by remember { mutableStateOf(false) }
     var pinValue by remember { mutableStateOf("") }
@@ -1857,27 +1862,35 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(12.dp))
         if (settingsSection == "Widgets") FadeCard("card-settings-widgets", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Widgets da tela inicial", fontWeight = FontWeight.Bold)
-                Text("Widget 1 — Planejamento: mostra o necessário por dia e por mês, além de uma meta em destaque.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Text("Widget 2 — Progresso: mostra até quatro metas. Por padrão, escolhe automaticamente as metas com maior percentual concluído.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Text("Escolha manualmente até quatro metas (opcional). Se nenhuma estiver marcada, a seleção automática será usada.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                if (goals.isEmpty()) Text("Crie uma meta para configurar o widget de progresso.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                goals.forEach { goal ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        val next = if (goal.id in manualWidgetGoalIds) manualWidgetGoalIds - goal.id else (manualWidgetGoalIds + goal.id).take(4)
-                        onWidgetGoalSelectionChange(next)
-                    }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = goal.id in manualWidgetGoalIds, onCheckedChange = { checked ->
-                            val next = if (checked) (manualWidgetGoalIds + goal.id).take(4) else manualWidgetGoalIds - goal.id
-                            onWidgetGoalSelectionChange(next)
-                        })
-                        Text(goal.emoji + "  " + goal.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Text("${if (goal.target > 0) (goal.saved / goal.target * 100).toInt().coerceIn(0, 100) else 0}%", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Widget da tela inicial", fontWeight = FontWeight.Bold)
+                Text("Escolha uma única meta e o tipo de informação que aparecerá no widget. A alteração é aplicada automaticamente.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("Tipo de visualização", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("D" to "Dia", "S" to "Semana", "M" to "Mês", "P" to "Progresso").forEach { (key, label) ->
+                        FilterChip(selected = widgetMode == key, onClick = { onWidgetModeChange(key) }, label = { Text(label, fontSize = 11.sp) })
                     }
                 }
-                if (manualWidgetGoalIds.isNotEmpty()) TextButton(onClick = { onWidgetGoalSelectionChange(emptyList()) }) { Text("Voltar para seleção automática") }
-                Text("A seleção manual vale para o widget 2. Os valores dos widgets são ocultados quando o PIN está ativado.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("Meta exibida", fontWeight = FontWeight.SemiBold)
+                val chosenWidgetGoal = goals.firstOrNull { it.id == selectedWidgetGoalId } ?: goals.firstOrNull()
+                Box {
+                    OutlinedButton(onClick = { widgetGoalMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = goals.isNotEmpty()) {
+                        Text(chosenWidgetGoal?.let { it.emoji + "  " + it.title } ?: "Nenhuma meta criada", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Icon(Icons.Default.ExpandMore, contentDescription = "Escolher meta")
+                    }
+                    DropdownMenu(expanded = widgetGoalMenuExpanded, onDismissRequest = { widgetGoalMenuExpanded = false }) {
+                        goals.forEach { goal ->
+                            DropdownMenuItem(text = { Text(goal.emoji + "  " + goal.title) }, onClick = { onWidgetGoalChange(goal.id); widgetGoalMenuExpanded = false })
+                        }
+                    }
+                }
+                Text(when (widgetMode) {
+                    "S" -> "Mostra o valor que falta guardar por semana para alcançar o prazo da meta."
+                    "M" -> "Mostra o valor que falta guardar por mês para alcançar o prazo da meta."
+                    "P" -> "Mostra o percentual concluído e o valor acumulado da meta."
+                    else -> "Mostra o valor que falta guardar por dia para alcançar o prazo da meta."
+                }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("O widget respeita o bloqueio por PIN e atualiza quando a meta muda.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
         if (settingsSection == "Segurança") FadeCard("card-settings-security", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
