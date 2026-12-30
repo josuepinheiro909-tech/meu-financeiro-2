@@ -667,10 +667,10 @@ fun FinanceApp() {
             }
         }
         if (showGoal) {
-            GoalDialog(existing = editingGoal, existingGroups = goals.map { it.group.trim() }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showGoal = false; editingGoal = null }) { title, target, emoji, deadline, group ->
+            GoalDialog(existing = editingGoal, existingGroups = goals.map { it.group.trim() }.filter { it.isNotBlank() }.distinct().sorted(), onDismiss = { showGoal = false; editingGoal = null }) { title, target, emoji, deadline, group, color ->
                 val oldGoal = editingGoal
-                if (oldGoal == null) saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji, deadline, group))
-                else saveGoals(goals.map { if (it.id == oldGoal.id) it.copy(title = title, target = target, emoji = emoji, deadline = deadline, group = group) else it })
+                if (oldGoal == null) saveGoals(goals + Goal(UUID.randomUUID().toString(), title, target, 0.0, emoji, deadline, group, color))
+                else saveGoals(goals.map { if (it.id == oldGoal.id) it.copy(title = title, target = target, emoji = emoji, deadline = deadline, group = group, color = color) else it })
                 showGoal = false
                 editingGoal = null
             }
