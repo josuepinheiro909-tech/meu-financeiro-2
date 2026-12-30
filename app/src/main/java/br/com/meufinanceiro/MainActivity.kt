@@ -1191,7 +1191,8 @@ fun GoalsScreen(
                     groupNames.forEach { name ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(name, fontWeight = FontWeight.Medium)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Ícone do grupo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 listOf("📁", "🏠", "🚗", "✈️", "🎯", "💰", "🎓", "❤️", "🛒", "🏖️").forEach { groupIcon ->
                                     Surface(shape = CircleShape, color = if (goals.firstOrNull { it.group.trim() == name }?.groupIcon == groupIcon) Accent.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.size(29.dp).clickable {
                                         onReorderGoals(goals.map { if (it.group.trim() == name) it.copy(groupIcon = groupIcon) else it })
