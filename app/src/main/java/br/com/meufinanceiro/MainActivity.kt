@@ -1029,13 +1029,13 @@ fun GoalsScreen(
                     }
                     if (groupName !in collapsedGoalGroups) {
                         items(groupItems, key = { it.id }) { goal ->
-                            Card(Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = Color(goal.color).copy(alpha = 0.13f))) {
+                            Card(Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                                     Column(Modifier.weight(1f)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
-                                            Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Accent, fontWeight = FontWeight.Bold)
+                                            Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Color.White, fontWeight = FontWeight.Bold)
                                         }
                                         LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                                         Text(money.format(goal.saved) + " / " + money.format(goal.target), color = financialColor(goal.saved))
