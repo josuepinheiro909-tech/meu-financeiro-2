@@ -383,9 +383,8 @@ fun FinanceApp() {
     var backupName by remember { mutableStateOf("") }
     val useDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
     val appBackground = when (backgroundName) {
-        "Preto" -> Color(0xFF000000)
-        "Transparente" -> Color(0xFF000000)
-        else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)).copy(alpha = 1f) }.getOrDefault(Color(0xFF000000))
+        "Preto", "Transparente" -> Color(0xFF000000)
+        else -> runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color(0xFF000000))
     }
     val darkUi = useDark
     val accentColor = when (accentName) {
@@ -515,7 +514,7 @@ fun FinanceApp() {
             return@MaterialTheme
         }
         Scaffold(
-            containerColor = appBackground.copy(alpha = 1f),
+            containerColor = Color.Transparent,
             floatingActionButton = {
                 if (tab == 1 || tab == 2) FloatingActionButton(
                     onClick = { if (tab == 2) { editingGoal = null; showGoal = true } else { editing = null; showTransaction = true } },
@@ -523,16 +522,23 @@ fun FinanceApp() {
                 ) { Icon(Icons.Default.Add, contentDescription = "Adicionar") }
             },
             bottomBar = {
-                NavigationBar(containerColor = appBackground.copy(alpha = 1f)) {
-                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
-                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos") })
-                    NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas") })
-                    NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.PieChart, null) }, label = { Text("Relatórios") })
-                    NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ajustes") })
+                NavigationBar(containerColor = appBackground) {
+                    val navSelected = if (accentColor.luminance() > 0.58f) Color(0xFF0D47A1) else Color.White
+                    val navColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = navSelected, selectedTextColor = navSelected,
+                        indicatorColor = accentColor.copy(alpha = 0.22f),
+                        unselectedIconColor = if (darkUi) Color.White.copy(alpha = 0.82f) else Color(0xFF424242),
+                        unselectedTextColor = if (darkUi) Color.White.copy(alpha = 0.82f) else Color(0xFF424242)
+                    )
+                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") }, colors = navColors)
+                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos") }, colors = navColors)
+                    NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas") }, colors = navColors)
+                    NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.PieChart, null) }, label = { Text("Relatórios") }, colors = navColors)
+                    NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ajustes") }, colors = navColors)
                 }
             }
         ) { padding ->
-            Box(Modifier.fillMaxSize().background(appBackground.copy(alpha = 1f))) {
+            Box(Modifier.fillMaxSize().background(if (darkUi) Color.Black else Color.White).background(appBackground)) {
                 if (backgroundImageUri != null) {
                     AsyncImage(model = java.io.File(backgroundImageUri), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(appBackground.copy(alpha = 0.28f)))
@@ -695,8 +701,9 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
     val now = System.currentTimeMillis()
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Text("MEU", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-            Text("Financeiro", color = Accent, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+            val brandStyle = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.White, Offset(0f, 0f), 5f))
+            Text("Meu", color = Color(0xFF0D47A1), fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, style = brandStyle)
+            Text("Financeiro", color = Color(0xFF0D47A1), fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, style = brandStyle)
         }
         Spacer(Modifier.height(14.dp))
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
@@ -826,13 +833,16 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                 }
             }
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            OutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth().padding(8.dp), label = { Text("Procurar lançamento") }, placeholder = { Text("Nome, categoria, valor ou data") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) })
-        }
+        OutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Procurar lançamento") }, placeholder = { Text("Nome, categoria, valor ou data") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) })
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("Todos", "Entradas", "Despesas", "Repetições").forEach { option ->
-                FilterChip(filter == option, { filter = option; selectedTransactionIds = emptySet() }, label = { Text(option, fontSize = 11.sp) }, modifier = Modifier.height(32.dp))
+                FilterChip(filter == option, { filter = option; selectedTransactionIds = emptySet() }, label = { Text(option, fontSize = 11.sp) }, modifier = Modifier.height(32.dp), colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Color.Gray.copy(alpha = 0.40f),
+                    containerColor = Color.Gray.copy(alpha = 0.40f),
+                    selectedLabelColor = Color.White,
+                    labelColor = MaterialTheme.colorScheme.onSurface
+                ))
             }
         }
         if (filter == "Repetições") {
@@ -1603,17 +1613,19 @@ fun SettingsScreen(
                     }
                     FilterChip(selected = accentName.startsWith("#"), onClick = { paletteTarget = "accent" }, label = { Text("Outras") })
                 }
+                OutlinedButton(onClick = { paletteTarget = "opacity-accent" }, modifier = Modifier.fillMaxWidth()) { Text("Opacidade da cor principal") }
                 Text("Cor das caixas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = { onBoxColorChange("Padrão") }, modifier = Modifier.weight(1f)) { Text("Padrão") }
-                    OutlinedButton(onClick = { paletteTarget = "boxes" }, modifier = Modifier.weight(1f)) { Text("Personalizar") }
+                    OutlinedButton(onClick = { paletteTarget = "boxes" }, modifier = Modifier.weight(1f)) { Text("Cor") }
                 }
+                OutlinedButton(onClick = { paletteTarget = "opacity-boxes" }, modifier = Modifier.fillMaxWidth()) { Text("Opacidade das caixas") }
                 Text("Cor de fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = { onBackgroundChange("Preto") }, modifier = Modifier.weight(1f)) { Text("Padrão") }
-                    OutlinedButton(onClick = { paletteTarget = "opacity" }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) { Text("Transparência", maxLines = 1, softWrap = false, fontSize = 12.sp) }
-                    OutlinedButton(onClick = { paletteTarget = "background" }, modifier = Modifier.weight(1f)) { Text("Outras") }
+                    OutlinedButton(onClick = { paletteTarget = "background" }, modifier = Modifier.weight(1f)) { Text("Cor") }
                 }
+                OutlinedButton(onClick = { paletteTarget = "opacity-background" }, modifier = Modifier.fillMaxWidth()) { Text("Opacidade do fundo") }
                 OutlinedButton(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (backgroundImageUri == null) "Escolher foto da galeria" else "Trocar foto do fundo")
                 }
@@ -1652,24 +1664,41 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { if (pinValue.length !in 1..10) pinError = "Use de 1 a 10 números." else if (pinValue != pinConfirm) pinError = "Os PINs não coincidem." else { onSetPin(pinValue); showPinDialog = false } }) { Text("Salvar PIN") } },
             dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancelar") } })
     }
-    if (paletteTarget == "opacity") {
-        val currentColor = runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black)
-        var opacity by remember(backgroundName) { mutableFloatStateOf(currentColor.alpha * 100f) }
+    if (paletteTarget == "opacity-accent" || paletteTarget == "opacity-background" || paletteTarget == "opacity-boxes") {
+        val target = paletteTarget
+        val currentColor = when (target) {
+            "opacity-accent" -> when (accentName) {
+                "Preto" -> Color.Black
+                "Branco" -> Color.White
+                "Azul" -> Color(0xFF1976D2)
+                else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2))
+            }
+            "opacity-boxes" -> if (boxColorName == "Padrão") Color(0xFF242424) else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424))
+            else -> if (backgroundName == "Preto") Color.Black else runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black)
+        }
+        var opacity by remember(target, currentColor) { mutableFloatStateOf(currentColor.alpha * 100f) }
         AlertDialog(
             onDismissRequest = { paletteTarget = null },
-            title = { Text("Intensidade da cor de fundo") },
+            title = { Text(when (target) { "opacity-accent" -> "Opacidade da cor principal"; "opacity-boxes" -> "Opacidade das caixas"; else -> "Opacidade do fundo" }) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Opacidade: ${opacity.toInt()}%", color = MaterialTheme.colorScheme.onSurface)
+                    Text("${opacity.toInt()}%", color = MaterialTheme.colorScheme.onSurface)
                     Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0f..100f)
-                    Text("0% = preto • 100% = cor escolhida. O fundo permanece sólido.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    Box(Modifier.fillMaxWidth().height(42.dp).background(currentColor.copy(alpha = opacity / 100f), MaterialTheme.shapes.medium).border(1.dp, Color.White, MaterialTheme.shapes.medium))
+                    Text("0% = transparente • 100% = cor sólida", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Box(Modifier.fillMaxWidth().height(46.dp).background(Color.Gray.copy(alpha = 0.18f), MaterialTheme.shapes.medium).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)) {
+                        Box(Modifier.fillMaxSize().padding(4.dp).background(currentColor.copy(alpha = opacity / 100f), MaterialTheme.shapes.small))
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val adjusted = Color(currentColor.red * opacity / 100f, currentColor.green * opacity / 100f, currentColor.blue * opacity / 100f, 1f)
-                    onBackgroundChange(String.format(Locale.US, "#%08X", adjusted.toArgb()))
+                    val adjusted = currentColor.copy(alpha = opacity / 100f)
+                    val hex = String.format(Locale.US, "#%08X", adjusted.toArgb())
+                    when (target) {
+                        "opacity-accent" -> onAccentChange(hex)
+                        "opacity-boxes" -> onBoxColorChange(hex)
+                        else -> onBackgroundChange(hex)
+                    }
                     paletteTarget = null
                 }) { Text("Aplicar") }
             },
