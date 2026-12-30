@@ -428,19 +428,28 @@ fun FinanceApp() {
     val boxColor = if (boxColorName == "Padrão") { if (darkUi) Color(0xFF242424) else Color.White } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(if (darkUi) Color(0xFF242424) else Color.White)
     val onBoxColor = if (boxColor.luminance() < 0.42f) Color.White else Color(0xFF171717)
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
-    LaunchedEffect(prefs[TRANSACTIONS_KEY], prefs[GOALS_KEY]) {
-        val totalIncome = transactions.filter { it.income }.sumOf { it.amount }
-        val totalExpenses = transactions.filterNot { it.income }.sumOf { it.amount }
-        val featuredGoal = goals.maxByOrNull { if (it.target > 0.0) it.saved / it.target else 0.0 }
-        val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
-        context.getSharedPreferences(FinanceWidgetProvider.PREFS, Context.MODE_PRIVATE).edit()
-            .putString("balance", currency.format(balance))
-            .putString("income", currency.format(totalIncome))
-            .putString("expenses", currency.format(totalExpenses))
-            .putString("goal_name", featuredGoal?.title ?: "Nenhuma meta")
-            .putString("goal_progress", featuredGoal?.let { currency.format(it.saved) + " / " + currency.format(it.target) } ?: "Crie uma meta no aplicativo")
-            .putInt("goal_percent", featuredGoal?.let { if (it.target > 0) (it.saved / it.target * 100).toInt().coerceIn(0, 100) else 0 } ?: 0)
-            .apply()
+    LaunchedEffect(prefs[TRANSACTIONS_KEY], prefs[GOALS_KEY], savedPinHash) {
+        val widgetPrefs = context.getSharedPreferences(FinanceWidgetProvider.PREFS, Context.MODE_PRIVATE).edit()
+        if (savedPinHash.isNotBlank()) {
+            widgetPrefs.putString("balance", "••••••")
+                .putString("income", "••••")
+                .putString("expenses", "••••")
+                .putString("goal_name", "Dados protegidos")
+                .putString("goal_progress", "Abra o app e use seu PIN")
+                .putInt("goal_percent", 0)
+        } else {
+            val totalIncome = transactions.filter { it.income }.sumOf { it.amount }
+            val totalExpenses = transactions.filterNot { it.income }.sumOf { it.amount }
+            val featuredGoal = goals.maxByOrNull { if (it.target > 0.0) it.saved / it.target else 0.0 }
+            val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
+            widgetPrefs.putString("balance", currency.format(balance))
+                .putString("income", currency.format(totalIncome))
+                .putString("expenses", currency.format(totalExpenses))
+                .putString("goal_name", featuredGoal?.title ?: "Nenhuma meta")
+                .putString("goal_progress", featuredGoal?.let { currency.format(it.saved) + " / " + currency.format(it.target) } ?: "Crie uma meta no aplicativo")
+                .putInt("goal_percent", featuredGoal?.let { if (it.target > 0) (it.saved / it.target * 100).toInt().coerceIn(0, 100) else 0 } ?: 0)
+        }
+        widgetPrefs.apply()
         FinanceWidgetProvider.updateAll(context)
     }
     var tab by remember { mutableIntStateOf(0) }
