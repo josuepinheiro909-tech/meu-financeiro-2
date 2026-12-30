@@ -4,31 +4,29 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="9dp"
+    android:padding="10dp"
     android:background="@drawable/widget_finance_background">
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="PROGRESSO DAS METAS" android:textColor="#D4AF37" android:textSize="10sp" android:textStyle="bold" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:paddingTop="7dp">
-        <LinearLayout android:id="@+id/goal_item_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:padding="5dp" android:background="@drawable/widget_goal_item">
-            <TextView android:id="@+id/goal_name_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Meta 1" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <ProgressBar android:id="@+id/goal_bar_1" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="100" android:progressTint="#D4AF37" android:progressBackgroundTint="#454545"/>
-            <TextView android:id="@+id/goal_percent_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0%" android:textColor="#BDBDBD" android:textSize="8sp" android:maxLines="1"/>
+        <LinearLayout android:id="@+id/goal_item_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:padding="6dp" android:background="@drawable/widget_goal_item">
+            <TextView android:id="@+id/goal_name_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Meta 1" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
+            <ProgressBar android:id="@+id/goal_bar_1" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:max="100" android:progressTint="#D4AF37" android:progressBackgroundTint="#454545"/>
+            <TextView android:id="@+id/goal_percent_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0%" android:textColor="#BDBDBD" android:textSize="9sp" android:maxLines="1"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/goal_item_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:padding="5dp" android:layout_marginStart="5dp" android:background="@drawable/widget_goal_item">
-            <TextView android:id="@+id/goal_name_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Meta 2" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <ProgressBar android:id="@+id/goal_bar_2" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="100" android:progressTint="#D4AF37" android:progressBackgroundTint="#454545"/>
-            <TextView android:id="@+id/goal_percent_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0%" android:textColor="#BDBDBD" android:textSize="8sp" android:maxLines="1"/>
+        <LinearLayout android:id="@+id/goal_item_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:padding="6dp" android:layout_marginStart="6dp" android:background="@drawable/widget_goal_item">
+            <TextView android:id="@+id/goal_name_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Meta 2" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
+            <ProgressBar android:id="@+id/goal_bar_2" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:max="100" android:progressTint="#D4AF37" android:progressBackgroundTint="#454545"/>
+            <TextView android:id="@+id/goal_percent_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0%" android:textColor="#BDBDBD" android:textSize="9sp" android:maxLines="1"/>
         </LinearLayout>
-    </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:paddingTop="5dp">
-        <LinearLayout android:id="@+id/goal_item_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:padding="5dp" android:background="@drawable/widget_goal_item">
-            <TextView android:id="@+id/goal_name_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Meta 3" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <ProgressBar android:id="@+id/goal_bar_3" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="100" android:progressTint="#D4AF37" android:progressBackgroundTint="#454545"/>
-            <TextView android:id="@+id/goal_percent_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0%" android:textColor="#BDBDBD" android:textSize="8sp" android:maxLines="1"/>
+        <LinearLayout android:id="@+id/goal_item_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:padding="6dp" android:layout_marginStart="6dp" android:background="@drawable/widget_goal_item">
+            <TextView android:id="@+id/goal_name_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Meta 3" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
+            <ProgressBar android:id="@+id/goal_bar_3" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:max="100" android:progressTint="#D4AF37" android:progressBackgroundTint="#454545"/>
+            <TextView android:id="@+id/goal_percent_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0%" android:textColor="#BDBDBD" android:textSize="9sp" android:maxLines="1"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/goal_item_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:padding="5dp" android:layout_marginStart="5dp" android:background="@drawable/widget_goal_item">
-            <TextView android:id="@+id/goal_name_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Meta 4" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <ProgressBar android:id="@+id/goal_bar_4" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="100" android:progressTint="#D4AF37" android:progressBackgroundTint="#454545"/>
-            <TextView android:id="@+id/goal_percent_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0%" android:textColor="#BDBDBD" android:textSize="8sp" android:maxLines="1"/>
+        <LinearLayout android:id="@+id/goal_item_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:padding="6dp" android:layout_marginStart="6dp" android:background="@drawable/widget_goal_item">
+            <TextView android:id="@+id/goal_name_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Meta 4" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"/>
+            <ProgressBar android:id="@+id/goal_bar_4" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:max="100" android:progressTint="#D4AF37" android:progressBackgroundTint="#454545"/>
+            <TextView android:id="@+id/goal_percent_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0%" android:textColor="#BDBDBD" android:textSize="9sp" android:maxLines="1"/>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
