@@ -107,7 +107,7 @@ private val Red = Color(0xFFFF7777)
 private fun financialColor(value: Double): Color = when {
     value > 0.0 -> Green
     value < 0.0 -> Red
-    else -> Color.Gray
+    else -> Color(0xFF8CCBFF)
 }
 
 private fun hashPin(pin: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(pin.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -759,8 +759,8 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
 
 @Composable
 fun MiniCard(title: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(14.dp)) { Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(value, color = color, fontWeight = FontWeight.Bold) }
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Accent), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp)) { Text(title, color = Color.White.copy(alpha = 0.9f)); Text(value, color = color, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -941,6 +941,7 @@ fun GoalsScreen(
     var pendingGroupAction by remember { mutableStateOf("Mover") }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var newGroupName by remember { mutableStateOf("") }
+    var editingGroupOrder by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var invalidDeadline by remember { mutableStateOf(false) }
     LaunchedEffect(openGoalId) {
@@ -1003,7 +1004,23 @@ fun GoalsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(groupName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${groupItems.size} meta(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            
+                            TextButton(onClick = { editingGroupOrder = !editingGroupOrder }) { Text(if (editingGroupOrder) "Concluir" else "Editar") }
+                            if (editingGroupOrder) {
+                                val groupOrderNames = groupedGoals.keys.toList()
+                                val groupPosition = groupOrderNames.indexOf(groupName)
+                                IconButton(enabled = groupPosition > 0, onClick = {
+                                    val names = groupOrderNames.toMutableList()
+                                    java.util.Collections.swap(names, groupPosition, groupPosition - 1)
+                                    onReorderGoals(names.flatMap { n -> goals.filter { it.group.trim().ifBlank { "Sem grupo" } == n } })
+                                    goalOrder = "Personalizada"
+                                }) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Mover grupo para cima") }
+                                IconButton(enabled = groupPosition < groupOrderNames.lastIndex, onClick = {
+                                    val names = groupOrderNames.toMutableList()
+                                    java.util.Collections.swap(names, groupPosition, groupPosition + 1)
+                                    onReorderGoals(names.flatMap { n -> goals.filter { it.group.trim().ifBlank { "Sem grupo" } == n } })
+                                    goalOrder = "Personalizada"
+                                }) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Mover grupo para baixo") }
+                            }
                         }
                     }
                     if (groupName !in collapsedGoalGroups) {
@@ -1191,15 +1208,27 @@ fun GoalsScreen(
                 if (groupNames.isNotEmpty()) {
                     Text("Grupos existentes", fontWeight = FontWeight.SemiBold)
                     groupNames.forEach { name ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(name, fontWeight = FontWeight.Medium)
-                            Text("Ícone do grupo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                            Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                listOf("📁", "🏠", "🚗", "✈️", "🎯", "💰", "🎓", "❤️", "🛒", "🏖️").forEach { groupIcon ->
-                                    Surface(shape = CircleShape, color = if (goals.firstOrNull { it.group.trim() == name }?.groupIcon == groupIcon) Accent.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.size(29.dp).clickable {
-                                        onReorderGoals(goals.map { if (it.group.trim() == name) it.copy(groupIcon = groupIcon) else it })
-                                    }) { Box(contentAlignment = Alignment.Center) { Text(groupIcon, fontSize = 14.sp) } }
+                        var groupNameDraft by remember(name) { mutableStateOf(name) }
+                        var groupIconDraft by remember(name) { mutableStateOf(goals.firstOrNull { it.group.trim() == name }?.groupIcon ?: "📁") }
+                        var editingThisGroup by remember(name) { mutableStateOf(false) }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(name, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { editingThisGroup = !editingThisGroup; groupNameDraft = name; groupIconDraft = goals.firstOrNull { it.group.trim() == name }?.groupIcon ?: "📁" }) { Text(if (editingThisGroup) "Fechar" else "Editar") }
+                            }
+                            if (editingThisGroup) {
+                                OutlinedTextField(groupNameDraft, { groupNameDraft = it }, label = { Text("Nome do grupo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(groupIconDraft, { groupIconDraft = it }, label = { Text("Ícone (use seu teclado)") }, singleLine = true, modifier = Modifier.weight(1f))
+                                    FilledTonalIconButton(onClick = { groupIconDraft = "" }) { Icon(Icons.Default.Add, contentDescription = "Adicionar ícone personalizado") }
                                 }
+                                Text("Digite ou cole um emoji no campo de ícone.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                Button(enabled = groupNameDraft.isNotBlank() && groupNameDraft.trim() != "Sem grupo" && (groupNameDraft.trim().equals(name, true) || groupNames.none { it.equals(groupNameDraft.trim(), true) }) && groupIconDraft.isNotBlank(),
+                                    onClick = {
+                                        val renamed = groupNameDraft.trim()
+                                        onReorderGoals(goals.map { if (it.group.trim() == name) it.copy(group = renamed, groupIcon = groupIconDraft.trim()) else it })
+                                        editingThisGroup = false
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.fillMaxWidth()) { Text("Salvar alterações") }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 TextButton(onClick = { pendingGroupName = name; pendingGroupAction = "Adicionar"; selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Adicionar") }
@@ -1429,17 +1458,18 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { goalsReportExpanded = !goalsReportExpanded }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Metas", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("Resumo das Metas", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Icon(Icons.Default.ExpandMore, contentDescription = "Recolher ou expandir metas", modifier = Modifier.graphicsLayer { rotationZ = if (goalsReportExpanded) 180f else 0f })
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = goalsReportExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SummaryCard("Valor total", money.format(totalTarget), Accent)
                         SummaryCard("Metas criadas", goals.size.toString(), Accent)
+                        Text("Necessário por", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CompactGoalRate("Diário", money.format(requiredPerDay), Modifier.weight(1f))
-                            CompactGoalRate("Semanal", money.format(requiredPerWeek), Modifier.weight(1f))
-                            CompactGoalRate("Mensal", money.format(requiredPerMonth), Modifier.weight(1f))
+                            CompactGoalRate("Dia", money.format(requiredPerDay), Modifier.weight(1f))
+                            CompactGoalRate("Semana", money.format(requiredPerWeek), Modifier.weight(1f))
+                            CompactGoalRate("Mês", money.format(requiredPerMonth), Modifier.weight(1f))
                         }
                         SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved))
                     }
