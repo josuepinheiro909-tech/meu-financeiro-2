@@ -122,11 +122,14 @@ private fun Modifier.cardFadeOnDoubleTap(cardKey: String): Modifier {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("card_opacity", Context.MODE_PRIVATE) }
     var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, 1f).coerceIn(0.01f, 1f)) }
-    return this.graphicsLayer { alpha = opacity }.pointerInput(cardKey) {
+    return this.pointerInput(cardKey) {
         detectTapGestures(onDoubleTap = {
             opacity = if (opacity <= 0.0101f) 1f else (opacity - 0.33f).coerceAtLeast(0.01f)
             preferences.edit().putFloat(cardKey, opacity).apply()
         })
+    }.drawBehind {
+        // The card's own content is drawn separately; only its backdrop fades.
+        drawRect(Color.Black.copy(alpha = 0f))
     }
 }
 
@@ -468,6 +471,37 @@ fun FinanceApp() {
         scope.launch { context.financeDataStore.edit { it[GOALS_KEY] = encodeGoals(list) } }
     }
 
+    fun deleteTransactionsAndGoalHistory(selected: List<Transaction>) {
+        if (selected.isEmpty()) return
+        scope.launch {
+            context.financeDataStore.edit { preferences ->
+                val currentTransactions = decodeTransactions(preferences[TRANSACTIONS_KEY])
+                val currentDeposits = decodeGoalDeposits(preferences[GOAL_DEPOSITS_KEY])
+                val currentGoals = decodeGoals(preferences[GOALS_KEY])
+                val removedDeposits = mutableListOf<GoalDeposit>()
+                selected.filter { it.category.startsWith("Meta:", ignoreCase = true) }.forEach { item ->
+                    val goalName = item.category.substringAfter(":").trim()
+                    val goal = currentGoals.firstOrNull { it.title.equals(goalName, true) } ?: return@forEach
+                    val preferredId = item.id.removePrefix("goal-history-")
+                    val index = currentDeposits.indexOfFirst { it.id == preferredId && it.goalId == goal.id }
+                        .takeIf { it >= 0 } ?: currentDeposits.indexOfFirst { d ->
+                            d.goalId == goal.id && d.amount == item.amount && d.date == item.date &&
+                                d.title.ifBlank { if (d.isWithdrawal) "Retirada" else "Adição" } == item.title
+                        }
+                    if (index >= 0) removedDeposits.add(currentDeposits[index])
+                }
+                val goalDelta = removedDeposits.groupBy { it.goalId }.mapValues { (_, list) ->
+                    list.sumOf { if (it.isWithdrawal) it.amount else -it.amount }
+                }
+                preferences[GOAL_DEPOSITS_KEY] = encodeGoalDeposits(currentDeposits.filterNot { it in removedDeposits })
+                preferences[GOALS_KEY] = encodeGoals(currentGoals.map { goal ->
+                    goalDelta[goal.id]?.let { goal.copy(saved = goal.saved + it) } ?: goal
+                })
+                preferences[TRANSACTIONS_KEY] = encodeTransactions(currentTransactions.filterNot { tx -> selected.any { it.id == tx.id } })
+            }
+        }
+    }
+
     fun moveGoalMoney(goalId: String, amount: Double, withdrawal: Boolean, title: String) {
         if (amount <= 0.0 || !amount.isFinite()) return
         scope.launch {
@@ -586,11 +620,12 @@ fun FinanceApp() {
                         unselectedIconColor = if (darkUi) Color.White.copy(alpha = 0.82f) else Color(0xFF424242),
                         unselectedTextColor = if (darkUi) Color.White.copy(alpha = 0.82f) else Color(0xFF424242)
                     )
-                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") }, colors = navColors)
-                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos") }, colors = navColors)
-                    NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas") }, colors = navColors)
-                    NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.PieChart, null) }, label = { Text("Relatórios") }, colors = navColors)
-                    NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Personalizar") }, colors = navColors)
+                    val gold = Color(0xFFD4AF37)
+                    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início", color = gold) }, colors = navColors)
+                    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Lançamentos", color = gold) }, colors = navColors)
+                    NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Flag, null) }, label = { Text("Metas", color = gold) }, colors = navColors)
+                    NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.PieChart, null) }, label = { Text("Relatórios", color = gold) }, colors = navColors)
+                    NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Personalizar", color = gold) }, colors = navColors)
                 }
             }
         ) { padding ->
@@ -601,7 +636,7 @@ fun FinanceApp() {
                 }
                 when (tab) {
                 0 -> HomeScreen(balance, transactions, goals, money, Modifier.padding(padding), onEdit = { t -> editing = t; showTransaction = true }, onGoalClick = { g -> openGoalId = g.id; tab = 2 })
-                1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> saveTransactions(transactions.filterNot { it.id == t.id }) }, onDeleteMany = { selected -> saveTransactions(transactions.filterNot { t -> selected.any { it.id == t.id } }) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
+                1 -> TransactionsScreen(transactions, recurrences, money, Modifier.padding(padding), onEdit = { editing = it; showTransaction = true }, onDelete = { t -> deleteTransactionsAndGoalHistory(listOf(t)) }, onDeleteMany = { selected -> deleteTransactionsAndGoalHistory(selected) }, onDeleteRecurring = { rule -> scope.launch { context.financeDataStore.edit { prefs -> prefs[RECURRENCES_KEY] = encodeRecurrences(decodeRecurrences(prefs[RECURRENCES_KEY]).filterNot { it.id == rule.id }) } } })
                 2 -> GoalsScreen(goals, deposits, money, savedGoalQuickAmounts, collapsedGoalGroups = collapsedGoalGroups, onCollapsedGroupsChange = { collapsedGoalGroups = it }, modifier = Modifier.padding(padding), openGoalId = openGoalId, onOpenGoalHandled = { openGoalId = null }, onMoveMoney = { goal, amount, withdrawal, title ->
                     moveGoalMoney(goal.id, amount, withdrawal, title)
                 }, onDelete = { goal ->
@@ -764,7 +799,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text("Meu Financeiro", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+                Text("Visão geral", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, color = Color(0xFFD4AF37))
                 Text("Visão geral das suas finanças", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
@@ -791,7 +826,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Minhas metas", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Minhas metas", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
                 Text("${goals.size} meta(s) cadastrada(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             val goalsArrowRotation by animateFloatAsState(if (goalsExpanded) 180f else 0f, animationSpec = tween(220), label = "home-goals-arrow")
@@ -868,18 +903,18 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
     var searchText by remember { mutableStateOf("") }
     val safeItems = remember(items) { items.distinctBy { it.id } }
     val safeRecurrences = remember(recurrences) { recurrences.distinctBy { it.id } }
-    val ordinaryItems = safeItems.filterNot { it.category.startsWith("Meta:", ignoreCase = true) }
+    val ordinaryItems = safeItems
     val filtered = when (filter) { "Entradas" -> safeItems.filter { it.income }; "Despesas" -> safeItems.filter { !it.income }; else -> safeItems }.filter { item ->
         val q = searchText.trim().lowercase()
         q.isBlank() || item.title.lowercase().contains(q) || item.category.lowercase().contains(q) ||
             money.format(item.amount).lowercase().contains(q) || item.amount.toString().contains(q) ||
             SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(item.date)).contains(q)
     }
-    val selectableFiltered = filtered.filterNot { it.category.startsWith("Meta:", ignoreCase = true) }
+    val selectableFiltered = filtered
     BackHandler(enabled = selectingTransactions) { selectingTransactions = false; selectedTransactionIds = emptySet() }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Column(Modifier.fillMaxWidth()) {
-            Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Lançamentos", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!selectingTransactions) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1037,7 +1072,7 @@ fun GoalsScreen(
     Column(modifier.fillMaxSize().padding(16.dp).then(if (currentGoal != null) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier)) {
         if (currentGoal == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
                 if (!selectingGoals) Button(onClick = { newGroupName = ""; showCreateGroupDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) { Text("Grupos") }
                 else Button(onClick = { selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Cancelar") }
             }
@@ -1445,7 +1480,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
     }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-        Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
         Spacer(Modifier.height(10.dp))
         Card(Modifier.cardFadeOnDoubleTap("card-1423"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1723,7 +1758,7 @@ fun SettingsScreen(
         }
     }
     Column(modifier.fillMaxSize().padding(18.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Personalizar aplicativo", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Personalizar aplicativo", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFD4AF37))
         Text("Deixe o Meu Financeiro com a sua cara.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("Visual", "Segurança", "Backup").forEach { section -> FilterChip(selected = settingsSection == section, onClick = { settingsSection = section }, label = { Text(section) }) }
