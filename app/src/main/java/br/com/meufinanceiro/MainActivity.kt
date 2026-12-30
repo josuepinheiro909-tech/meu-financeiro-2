@@ -1674,7 +1674,10 @@ fun SettingsScreen(
                 "Azul" -> Color(0xFF1976D2)
                 else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2))
             }
-            "opacity-boxes" -> if (boxColorName == "Padrão") Color(0xFF242424) else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424))
+            "opacity-boxes" -> if (boxColorName == "Padrão") {
+                val defaultDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
+                if (defaultDark) Color(0xFF242424) else Color.White
+            } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424))
             else -> if (backgroundName == "Preto") Color.Black else runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black)
         }
         var opacity by remember(target, currentColor) { mutableFloatStateOf(currentColor.alpha * 100f) }
