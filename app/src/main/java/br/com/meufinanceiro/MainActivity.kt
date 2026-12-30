@@ -473,7 +473,7 @@ fun FinanceApp() {
                 .put("goals", JSONArray(encodeGoals(goals)))
                 .put("goalDeposits", JSONArray(encodeGoalDeposits(deposits)))
                 .put("recurrences", JSONArray(encodeRecurrences(recurrences)))
-                 .put("accentColor", accentName).put("backgroundColor", backgroundName).put("backupName", backupName)
+                 .put("accentColor", accentName).put("backgroundColor", backgroundName).put("boxColor", boxColorName).put("backupName", backupName)
                 .put("themeMode", themeMode)
                 .put("savedCategories", JSONArray(encodeCategories(decodeCategories(prefs[CATEGORIES_KEY]))))
                 .put("hiddenCategories", JSONArray(encodeCategories(decodeCategories(prefs[HIDDEN_CATEGORIES_KEY]))))
@@ -594,8 +594,10 @@ fun FinanceApp() {
                                             pref[RECURRENCES_KEY] = encodeRecurrences(rs)
                                             val a = root.optString("accentColor")
                                             val b = root.optString("backgroundColor")
+                                            val box = root.optString("boxColor")
                                             if (a == "Preto" || a == "Azul" || a.matches(Regex("^#[0-9A-Fa-f]{8}$"))) pref[ACCENT_KEY] = a
                                             if (b == "Preto" || b == "Azul" || b.matches(Regex("^#[0-9A-Fa-f]{8}$"))) pref[BACKGROUND_KEY] = b
+                                            if (box == "Padrão" || box.matches(Regex("^#[0-9A-Fa-f]{8}$"))) pref[BOX_COLOR_KEY] = box
                                             restoredCategories?.let { pref[CATEGORIES_KEY] = encodeCategories(it) }
                                             restoredHiddenCategories?.let { pref[HIDDEN_CATEGORIES_KEY] = encodeCategories(it) }
                                             restoredQuickAmounts?.let { pref[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(it.map { value -> value.toString() }) }
