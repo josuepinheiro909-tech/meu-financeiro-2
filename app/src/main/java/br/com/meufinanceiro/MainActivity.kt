@@ -121,6 +121,7 @@ private fun financialColor(value: Double, neutral: Color = Color(0xFF8CCBFF)): C
     else -> neutral
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FadeCard(
     cardKey: String,
