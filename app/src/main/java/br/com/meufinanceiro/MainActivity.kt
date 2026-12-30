@@ -151,7 +151,7 @@ private class MoneyVisualTransformation : VisualTransformation {
 
 data class Transaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val date: Long)
 data class RecurringTransaction(val id: String, val title: String, val category: String, val amount: Double, val income: Boolean, val frequency: String, val nextDate: Long, val goalId: String? = null)
-data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L, val group: String = "", val color: Long = 0xFF8B80F9)
+data class Goal(val id: String, val title: String, val target: Double, val saved: Double, val emoji: String, val deadline: Long = 0L, val group: String = "", val color: Long = 0xFF8B80F9, val groupIcon: String = "📁")
 data class GoalDeposit(val id: String, val goalId: String, val amount: Double, val date: Long, val isWithdrawal: Boolean = false, val title: String = "")
 
 private fun encodeTransactions(items: List<Transaction>): String = JSONArray().apply {
@@ -206,7 +206,7 @@ private fun advanceRecurrence(time: Long, frequency: String): Long =
 
 private fun encodeGoals(items: List<Goal>): String = JSONArray().apply {
     items.forEach { g -> put(JSONObject().apply {
-        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji); put("deadline", g.deadline); put("group", g.group); put("color", g.color)
+        put("id", g.id); put("title", g.title); put("target", g.target); put("saved", g.saved); put("emoji", g.emoji); put("deadline", g.deadline); put("group", g.group); put("color", g.color); put("groupIcon", g.groupIcon)
     }) }
 }.toString()
 
@@ -302,7 +302,7 @@ private fun decodeGoals(raw: String?): List<Goal> = try {
         val a = JSONArray(raw)
         (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
             Goal(o.optString("id", UUID.randomUUID().toString()), o.optString("title"),
-                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"), o.optLong("deadline", 0L), o.optString("group", ""), o.optLong("color", 0xFF8B80F9))
+                o.optDouble("target"), o.optDouble("saved"), o.optString("emoji", "🎯"), o.optLong("deadline", 0L), o.optString("group", ""), o.optLong("color", 0xFF8B80F9), o.optString("groupIcon", "📁"))
         } }
     }
 } catch (_: Exception) { emptyList() }
@@ -954,8 +954,8 @@ fun GoalsScreen(
         if (currentGoal == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                if (!selectingGoals) TextButton(onClick = { newGroupName = ""; showCreateGroupDialog = true }) { Text("Grupos") }
-                else TextButton(onClick = { selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null }) { Text("Cancelar") }
+                if (!selectingGoals) Button(onClick = { newGroupName = ""; showCreateGroupDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Grupos") }
+                else Button(onClick = { selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Cancelar") }
             }
             if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (pendingGroupName != null && pendingGroupName!!.isNotEmpty()) TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = {
@@ -992,8 +992,11 @@ fun GoalsScreen(
                         Row(Modifier.fillMaxWidth().clickable {
                             onCollapsedGroupsChange(if (groupCollapsed) collapsedGoalGroups - groupName else collapsedGoalGroups + groupName)
                         }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.ExpandMore, contentDescription = if (groupCollapsed) "Expandir grupo" else "Recolher grupo", tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(4.dp).graphicsLayer { rotationZ = arrowRotation })
+                            Surface(shape = CircleShape, color = Color(groupItems.firstOrNull()?.color ?: 0xFF8B80F9).copy(alpha = 0.22f), modifier = Modifier.size(36.dp)) {
+                                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(groupItems.firstOrNull()?.groupIcon ?: "📁", fontSize = 14.sp)
+                                    Icon(Icons.Default.ExpandMore, contentDescription = if (groupCollapsed) "Expandir grupo" else "Recolher grupo", tint = Color(groupItems.firstOrNull()?.color ?: 0xFF8B80F9), modifier = Modifier.size(17.dp).graphicsLayer { rotationZ = arrowRotation })
+                                }
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(groupName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1180,7 +1183,7 @@ fun GoalsScreen(
         AlertDialog(onDismissRequest = { showCreateGroupDialog = false }, title = { Text("Grupos") },
             text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(newGroupName, { newGroupName = it }, label = { Text("Novo grupo") }, placeholder = { Text("Ex.: Viagens, Casa") }, singleLine = true)
-                Button(enabled = newGroupName.isNotBlank() && newGroupName.trim() != "Sem grupo" && groupNames.none { it.equals(newGroupName.trim(), true) },
+                Button(enabled = newGroupName.isNotBlank() && newGroupName.trim() != "Sem grupo" && groupNames.none { it.equals(newGroupName.trim(), true) }, colors = ButtonDefaults.buttonColors(containerColor = Accent),
                     onClick = { pendingGroupName = newGroupName.trim(); pendingGroupAction = "Adicionar"; selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false },
                     modifier = Modifier.fillMaxWidth()) { Text("Criar grupo") }
                 if (groupNames.isNotEmpty()) {
@@ -1188,6 +1191,13 @@ fun GoalsScreen(
                     groupNames.forEach { name ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(name, fontWeight = FontWeight.Medium)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                listOf("📁", "🏠", "🚗", "✈️", "🎯", "💰", "🎓", "❤️", "🛒", "🏖️").forEach { groupIcon ->
+                                    Surface(shape = CircleShape, color = if (goals.firstOrNull { it.group.trim() == name }?.groupIcon == groupIcon) Accent.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.size(29.dp).clickable {
+                                        onReorderGoals(goals.map { if (it.group.trim() == name) it.copy(groupIcon = groupIcon) else it })
+                                    }) { Box(contentAlignment = Alignment.Center) { Text(groupIcon, fontSize = 14.sp) } }
+                                }
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 TextButton(onClick = { pendingGroupName = name; pendingGroupAction = "Adicionar"; selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Adicionar") }
                                 TextButton(onClick = { pendingGroupName = ""; pendingGroupAction = "Retirar"; selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Retirar") }
