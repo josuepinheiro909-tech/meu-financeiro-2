@@ -759,7 +759,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
                 Text("Visão geral das suas finanças", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
-        Card(Modifier.fillMaxWidth().cardFadeOnDoubleTap(home-balance), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(24.dp)) {
+        Card(Modifier.fillMaxWidth().cardFadeOnDoubleTap("home-balance"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("SALDO DISPONÍVEL", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Text(money.format(balance), color = MaterialTheme.colorScheme.tertiary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -767,13 +767,13 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Card(Modifier.weight(1f).cardFadeOnDoubleTap(home-income), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Green.copy(alpha = 0f))) {
+            Card(Modifier.weight(1f).cardFadeOnDoubleTap("home-income"), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Green.copy(alpha = 0f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Entradas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalIncome), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                 }
             }
-            Card(Modifier.weight(1f).cardFadeOnDoubleTap(home-expense), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Red.copy(alpha = 0f))) {
+            Card(Modifier.weight(1f).cardFadeOnDoubleTap("home-expense"), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Red.copy(alpha = 0f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Despesas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalExpenses), color = Red, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
@@ -1169,7 +1169,7 @@ fun GoalsScreen(
             LinearProgressIndicator(progress = { (goal.saved / goal.target.coerceAtLeast(0.01)).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             Text(if (goal.saved >= goal.target) "100% concluído • excedente: ${money.format(goal.saved-goal.target)}" else "${(goal.saved/goal.target.coerceAtLeast(0.01)*100).toInt().coerceAtLeast(0)}% concluído", color = Color(goal.color))
             Spacer(Modifier.height(12.dp))
-            Card(Modifier.cardFadeOnDoubleTap(card-1154), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(Modifier.cardFadeOnDoubleTap("card-1154"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(if (goal.deadline > 0L) "Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else "Prazo não definido", fontWeight = FontWeight.SemiBold)
                     Text("Adicionado: ${money.format(added)}", color = Green, fontSize = 13.sp)
@@ -1438,7 +1438,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Card(Modifier.cardFadeOnDoubleTap(card-1423), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(Modifier.cardFadeOnDoubleTap("card-1423"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 val chartArrowRotation by animateFloatAsState(if (chartExpanded) 180f else 0f, animationSpec = tween(220), label = "report-chart-arrow")
                 Row(Modifier.fillMaxWidth().clickable { chartExpanded = !chartExpanded; if (chartExpanded) selectedIndex = -1 }, verticalAlignment = Alignment.CenterVertically) {
@@ -1504,7 +1504,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     }
                 }
                 if (selected != null) {
-                    Card(Modifier.cardFadeOnDoubleTap(card-1489), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Card(Modifier.cardFadeOnDoubleTap("card-1489"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Período: ${selected.label}", fontWeight = FontWeight.SemiBold)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1521,7 +1521,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             }
         }
         Spacer(Modifier.height(12.dp))
-        Card(Modifier.cardFadeOnDoubleTap(card-1506), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(Modifier.cardFadeOnDoubleTap("card-1506"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { summaryExpanded = !summaryExpanded }, verticalAlignment = Alignment.CenterVertically) {
                     Text("Resumo financeiro", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1540,7 +1540,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             }
         }
         Spacer(Modifier.height(10.dp))
-        Card(Modifier.cardFadeOnDoubleTap(card-1525), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(Modifier.cardFadeOnDoubleTap("card-1525"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { goalsReportExpanded = !goalsReportExpanded }, verticalAlignment = Alignment.CenterVertically) {
                     Text("Resumo das Metas", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1562,7 +1562,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             }
         }
         Spacer(Modifier.height(10.dp))
-        Card(Modifier.cardFadeOnDoubleTap(card-1547), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(Modifier.cardFadeOnDoubleTap("card-1547"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Categorias", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).clickable { categoriesExpanded = !categoriesExpanded })
@@ -1588,7 +1588,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                                 val categoryIncome = entries.filter { it.income }.sumOf { it.amount }
                                 val categoryExpenses = entries.filter { !it.income }.sumOf { it.amount }
                                 val categoryPosition = byCategory.indexOfFirst { it.first == category }
-                                Card(Modifier.fillMaxWidth().animateItem().cardFadeOnDoubleTap(card-1573), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Card(Modifier.fillMaxWidth().animateItem().cardFadeOnDoubleTap("card-1573"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Text(category, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1620,7 +1620,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
 
 @Composable
 fun CompactGoalRate(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier.cardFadeOnDoubleTap(card-1605), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+    Card(modifier.cardFadeOnDoubleTap("card-1605"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             Text(value, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -1630,7 +1630,7 @@ fun CompactGoalRate(title: String, value: String, modifier: Modifier = Modifier)
 
 @Composable
 fun SummaryCard(title: String, value: String, color: Color) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp).cardFadeOnDoubleTap(card-1615), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp).cardFadeOnDoubleTap("card-1615"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp)) {
             Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, color = color, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -1719,7 +1719,7 @@ fun SettingsScreen(
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("Visual", "Segurança", "Backup").forEach { section -> FilterChip(selected = settingsSection == section, onClick = { settingsSection = section }, label = { Text(section) }) }
         }
-        if (settingsSection == "Backup") Card(Modifier.cardFadeOnDoubleTap(card-settings-backup), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        if (settingsSection == "Backup") Card(Modifier.cardFadeOnDoubleTap("card-settings-backup"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Backup e restauração", fontWeight = FontWeight.Bold)
                 Text("Os arquivos ficam organizados na pasta Meu Financeiro.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
@@ -1731,7 +1731,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        if (settingsSection == "Visual") Card(Modifier.cardFadeOnDoubleTap(card-settings-visual), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        if (settingsSection == "Visual") Card(Modifier.cardFadeOnDoubleTap("card-settings-visual"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aparência", fontWeight = FontWeight.Bold)
                 Text("Personalização de cores", fontWeight = FontWeight.SemiBold)
@@ -1767,7 +1767,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        if (settingsSection == "Segurança") Card(Modifier.cardFadeOnDoubleTap(card-settings-security), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        if (settingsSection == "Segurança") Card(Modifier.cardFadeOnDoubleTap("card-settings-security"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Segurança", fontWeight = FontWeight.Bold)
                 Text(if (pinEnabled) "Bloqueio por PIN ativado." else "Proteja a abertura do aplicativo com um PIN de 1 a 10 números.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
@@ -1867,7 +1867,7 @@ fun PinLockScreen(onUnlock: (String) -> Unit) {
 
 @Composable
 fun SettingsRow(title: String, subtitle: String) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp).cardFadeOnDoubleTap(card-1852), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp).cardFadeOnDoubleTap("card-1852"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
