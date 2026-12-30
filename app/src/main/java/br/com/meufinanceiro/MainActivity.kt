@@ -1668,7 +1668,7 @@ fun SettingsScreen(
                 Text("Aparência", fontWeight = FontWeight.Bold)
                 Text("Personalização de cores", fontWeight = FontWeight.SemiBold)
                 Text("Escolha a cor e ajuste a transparência. A cor principal também será aplicada ao botão Grupos.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                AppearanceColorRow("Cor dos números", "Valores neutros, saldos e percentuais (entradas verdes e despesas vermelhas permanecem)", numberColor,
+                AppearanceColorRow("Cor dos números", "Valores neutros, saldos e percentuais (entradas verdes e despesas vermelhas permanecem)", runCatching { Color(android.graphics.Color.parseColor(numberColorName)) }.getOrDefault(Color(0xFF8CCBFF)),
                     { onNumberColorChange("#FF8CCBFF") }, { paletteTarget = "numbers" })
                 AppearanceColorRow("Cor principal", "Botões e destaques",
                     when (accentName) { "Preto" -> if (themeMode == "Claro") Color(0xFF202124) else Color(0xFFE0E0E0); "Azul" -> Color(0xFF1976D2); "Branco" -> Color.White; else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2)) },
