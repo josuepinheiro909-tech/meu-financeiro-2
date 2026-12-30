@@ -641,6 +641,15 @@ fun FinanceApp() {
             }
         }
     }
+    if (showCreateGroupDialog) {
+        AlertDialog(onDismissRequest = { showCreateGroupDialog = false }, title = { Text("Criar grupo") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(newGroupName, { newGroupName = it }, label = { Text("Nome do grupo") }, placeholder = { Text("Ex.: Viagens, Casa, Projetos") }, singleLine = true)
+                Text("Depois, selecione as metas que deseja colocar neste grupo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            } },
+            confirmButton = { TextButton(enabled = newGroupName.isNotBlank() && newGroupName.trim() != "Sem grupo" && goals.none { it.group.equals(newGroupName.trim(), true) }, onClick = { pendingGroupName = newGroupName.trim(); selectedGoalIds = emptySet(); selectingGoals = true; showCreateGroupDialog = false }) { Text("Escolher metas") } },
+            dismissButton = { TextButton(onClick = { showCreateGroupDialog = false }) { Text("Cancelar") } })
+    }
 }
 
 
@@ -892,6 +901,9 @@ fun GoalsScreen(
     var goalOrder by remember { mutableStateOf("Personalizada") }
     var selectedGoalIds by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkGoalDelete by remember { mutableStateOf(false) }
+    var pendingGroupName by remember { mutableStateOf<String?>(null) }
+    var showCreateGroupDialog by remember { mutableStateOf(false) }
+    var newGroupName by remember { mutableStateOf("") }
     val context = LocalContext.current
     var invalidDeadline by remember { mutableStateOf(false) }
     LaunchedEffect(openGoalId) {
@@ -907,9 +919,16 @@ fun GoalsScreen(
         if (currentGoal == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { selectingGoals = !selectingGoals; selectedGoalIds = emptySet() }) { Text(if (selectingGoals) "Cancelar" else "Selecionar") }
+                if (!selectingGoals) TextButton(onClick = { newGroupName = ""; showCreateGroupDialog = true }) { Text("＋ Criar grupo") }
+                TextButton(onClick = { selectingGoals = !selectingGoals; selectedGoalIds = emptySet(); pendingGroupName = null }) { Text(if (selectingGoals) "Cancelar" else "Selecionar") }
             }
-            if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = { confirmBulkGoalDelete = true }) { Text("Excluir (${selectedGoalIds.size})", color = Red) } }
+            if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (pendingGroupName != null) TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = {
+                    onReorderGoals(goals.map { if (it.id in selectedGoalIds) it.copy(group = pendingGroupName!!) else it })
+                    selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null
+                }) { Text("Adicionar ao grupo (${selectedGoalIds.size})") }
+                TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = { confirmBulkGoalDelete = true }) { Text("Excluir (${selectedGoalIds.size})", color = Red) }
+            }
             Text("Organizar metas", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Personalizada", "Nome", "Maior valor", "Progresso", "Prazo").forEach { option ->
@@ -940,6 +959,7 @@ fun GoalsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(groupName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${groupItems.size} meta(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            if (groupName != "Sem grupo" && !selectingGoals) TextButton(onClick = { pendingGroupName = groupName; selectingGoals = true; selectedGoalIds = emptySet() }) { Text("+ Metas", fontSize = 11.sp) }
                         }
                     }
                     if (groupName !in collapsedGoalGroups) {
@@ -1735,19 +1755,10 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
     var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
     var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
     var deadline by remember(existing?.id) { mutableLongStateOf(existing?.deadline ?: 0L) }
-    var group by remember(existing?.id) { mutableStateOf(existing?.group ?: "") }
     val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(title,{title=it},label={Text("Nome da meta")},singleLine=true)
-            OutlinedTextField(group, { group = it }, label = { Text("Criar ou escolher grupo") }, placeholder = { Text("Ex.: Projetos, Casa, Viagens") }, singleLine = true)
-            if (existingGroups.isNotEmpty()) {
-                Text("Grupos existentes", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    existingGroups.forEach { name -> FilterChip(selected = group == name, onClick = { group = name }, label = { Text(name) }) }
-                }
-            }
-            Text("Digite um nome novo para criar um grupo ou escolha um existente.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Text("Escolha um símbolo ou digite um do seu teclado", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Símbolo personalizado") }, singleLine = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1766,7 +1777,7 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
                 if (deadline > 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
             }
         } },
-        confirmButton={ TextButton(enabled = title.isNotBlank() && parseMoney(target) != null, onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,group.trim()) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
+        confirmButton={ TextButton(enabled = title.isNotBlank() && parseMoney(target) != null, onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,existing?.group.orEmpty()) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
         dismissButton={ TextButton(onClick=onDismiss) { Text("Cancelar") } })
 }
 
