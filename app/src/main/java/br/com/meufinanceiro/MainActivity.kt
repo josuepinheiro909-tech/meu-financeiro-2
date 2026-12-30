@@ -816,13 +816,13 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FadeCard("home-income"), shape = RoundedCornerShape(18.dp, Modifier.weight(1f), Green.copy(alpha = 0f)), MaterialTheme.shapes.medium) {
+            FadeCard("home-income", Modifier.weight(1f), Green.copy(alpha = 0f), RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Entradas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalIncome), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                 }
             }
-            FadeCard("home-expense"), shape = RoundedCornerShape(18.dp, Modifier.weight(1f), Red.copy(alpha = 0f)), MaterialTheme.shapes.medium) {
+            FadeCard("home-expense", Modifier.weight(1f), Red.copy(alpha = 0f), RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Despesas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalExpenses), color = Red, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
@@ -883,7 +883,7 @@ fun MiniCard(title: String, value: String, color: Color, modifier: Modifier = Mo
 
 @Composable
 fun TransactionCard(t: Transaction, money: NumberFormat, selected: Boolean = false, readOnly: Boolean = false, onClick: () -> Unit) {
-    FadeCard("transaction-" + t.id, Modifier.fillMaxWidth().clickable(enabled = !readOnly) { onClick() }, if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+    FadeCard("transaction-" + t.id, Modifier.fillMaxWidth().clickable(enabled = !readOnly) { onClick() }, if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selecionado", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
@@ -953,7 +953,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
         if (filter == "Repetições") {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(safeRecurrences, key = { "rec_" + it.id }) { rule ->
-                    FadeCard("recurrence-" + rule.id, Modifier.fillMaxWidth(), MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+                    FadeCard("recurrence-" + rule.id, Modifier.fillMaxWidth(), MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(rule.title.ifBlank { rule.category }, fontWeight = FontWeight.SemiBold)
@@ -1149,7 +1149,7 @@ fun GoalsScreen(
                     }
                     if (groupName !in collapsedGoalGroups) {
                         items(groupItems, key = { it.id }) { goal ->
-                            Card(Modifier.fillMaxWidth().animateItem().cardFadeOnDoubleTap("goal-list-" + goal.id).clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            FadeCard("goal-list-" + goal.id, Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                                     Column(Modifier.weight(1f)) {
@@ -1219,7 +1219,7 @@ fun GoalsScreen(
             LinearProgressIndicator(progress = { (goal.saved / goal.target.coerceAtLeast(0.01)).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             Text(if (goal.saved >= goal.target) "100% concluído • excedente: ${money.format(goal.saved-goal.target)}" else "${(goal.saved/goal.target.coerceAtLeast(0.01)*100).toInt().coerceAtLeast(0)}% concluído", color = Color(goal.color))
             Spacer(Modifier.height(12.dp))
-            FadeCard("goal-detail-" + goal.id, Modifier, MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+            FadeCard("goal-detail-" + goal.id, Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(if (goal.deadline > 0L) "Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)) else "Prazo não definido", fontWeight = FontWeight.SemiBold)
                     Text("Adicionado: ${money.format(added)}", color = Green, fontSize = 13.sp)
@@ -1498,7 +1498,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
         Spacer(Modifier.height(10.dp))
-        FadeCard("card-1423", Modifier, MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+        FadeCard("card-1423", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 val chartArrowRotation by animateFloatAsState(if (chartExpanded) 180f else 0f, animationSpec = tween(220), label = "report-chart-arrow")
                 Row(Modifier.fillMaxWidth().clickable { chartExpanded = !chartExpanded; if (chartExpanded) selectedIndex = -1 }, verticalAlignment = Alignment.CenterVertically) {
@@ -1564,7 +1564,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     }
                 }
                 if (selected != null) {
-                    FadeCard("card-1489", Modifier, MaterialTheme.colorScheme.surfaceVariant), MaterialTheme.shapes.medium) {
+                    FadeCard("card-1489", Modifier, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Período: ${selected.label}", fontWeight = FontWeight.SemiBold)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1581,7 +1581,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             }
         }
         Spacer(Modifier.height(12.dp))
-        FadeCard("card-1506", Modifier, MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+        FadeCard("card-1506", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { summaryExpanded = !summaryExpanded }, verticalAlignment = Alignment.CenterVertically) {
                     Text("Resumo financeiro", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1600,7 +1600,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             }
         }
         Spacer(Modifier.height(10.dp))
-        FadeCard("card-1525", Modifier, MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+        FadeCard("card-1525", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().clickable { goalsReportExpanded = !goalsReportExpanded }, verticalAlignment = Alignment.CenterVertically) {
                     Text("Resumo das Metas", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1624,7 +1624,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
             }
         }
         Spacer(Modifier.height(10.dp))
-        FadeCard("card-1547", Modifier, MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+        FadeCard("card-1547", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Categorias", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).clickable { categoriesExpanded = !categoriesExpanded })
@@ -1650,7 +1650,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                                 val categoryIncome = entries.filter { it.income }.sumOf { it.amount }
                                 val categoryExpenses = entries.filter { !it.income }.sumOf { it.amount }
                                 val categoryPosition = byCategory.indexOfFirst { it.first == category }
-                                FadeCard("report-category-" + category, Modifier.fillMaxWidth().animateItem(), MaterialTheme.colorScheme.surfaceVariant), MaterialTheme.shapes.medium) {
+                                FadeCard("report-category-" + category, Modifier.fillMaxWidth().animateItem(), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Text(category, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -1682,7 +1682,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
 
 @Composable
 fun CompactGoalRate(title: String, value: String, modifier: Modifier = Modifier) {
-    FadeCard("goal-rate-" + title.hashCode(), modifier, MaterialTheme.colorScheme.surfaceVariant), MaterialTheme.shapes.medium) {
+    FadeCard("goal-rate-" + title.hashCode(), modifier, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             Text(value, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -1692,7 +1692,7 @@ fun CompactGoalRate(title: String, value: String, modifier: Modifier = Modifier)
 
 @Composable
 fun SummaryCard(title: String, value: String, color: Color) {
-    FadeCard("card-1615", Modifier.fillMaxWidth().padding(bottom = 10.dp), MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+    FadeCard("card-1615", Modifier.fillMaxWidth().padding(bottom = 10.dp), MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
         Column(Modifier.padding(16.dp)) {
             Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, color = color, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -1781,7 +1781,7 @@ fun SettingsScreen(
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("Visual", "Segurança", "Backup").forEach { section -> FilterChip(selected = settingsSection == section, onClick = { settingsSection = section }, label = { Text(section) }) }
         }
-        FadeCard("card-settings-backup", Modifier, MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+        if (settingsSection == "Backup") FadeCard("card-settings-backup", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Backup e restauração", fontWeight = FontWeight.Bold)
                 Text("Os arquivos ficam organizados na pasta Meu Financeiro.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
@@ -1793,7 +1793,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        FadeCard("card-settings-visual", Modifier, MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+        if (settingsSection == "Visual") FadeCard("card-settings-visual", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aparência", fontWeight = FontWeight.Bold)
                 Text("Personalização de cores", fontWeight = FontWeight.SemiBold)
@@ -1829,7 +1829,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        FadeCard("card-settings-security", Modifier, MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+        if (settingsSection == "Segurança") FadeCard("card-settings-security", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Segurança", fontWeight = FontWeight.Bold)
                 Text(if (pinEnabled) "Bloqueio por PIN ativado." else "Proteja a abertura do aplicativo com um PIN de 1 a 10 números.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
@@ -1929,7 +1929,7 @@ fun PinLockScreen(onUnlock: (String) -> Unit) {
 
 @Composable
 fun SettingsRow(title: String, subtitle: String) {
-    FadeCard("settings-row-" + title.hashCode(), Modifier.fillMaxWidth().padding(bottom = 10.dp), MaterialTheme.colorScheme.surface), MaterialTheme.shapes.medium) {
+    FadeCard("settings-row-" + title.hashCode(), Modifier.fillMaxWidth().padding(bottom = 10.dp), MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
         Column(Modifier.padding(16.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
