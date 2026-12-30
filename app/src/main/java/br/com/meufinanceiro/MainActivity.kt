@@ -109,10 +109,10 @@ private val Accent = Color(0xFF8B80F9)
 private val Green = Color(0xFF65D6A1)
 private val Red = Color(0xFFFF7777)
 
-private fun financialColor(value: Double): Color = when {
+private fun financialColor(value: Double, neutral: Color = Color(0xFF8CCBFF)): Color = when {
     value > 0.0 -> Green
     value < 0.0 -> Red
-    else -> Color(0xFF8CCBFF)
+    else -> neutral
 }
 
 private fun hashPin(pin: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(pin.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -722,7 +722,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("SALDO DISPONÍVEL", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                Text(money.format(balance), color = MaterialTheme.colorScheme.onPrimary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(money.format(balance), color = MaterialTheme.colorScheme.tertiary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 Text("Resultado das suas entradas e despesas", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f), fontSize = 12.sp)
             }
         }
@@ -1045,10 +1045,10 @@ fun GoalsScreen(
                                     Column(Modifier.weight(1f)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("${goal.emoji}  ${goal.title}", modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
-                                            Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = Color(goal.color), fontWeight = FontWeight.Bold)
+                                            Text(if (goal.saved >= goal.target) "100%" else "${(goal.saved / goal.target * 100).toInt().coerceAtLeast(0)}%", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
                                         }
                                         LinearProgressIndicator(progress = { (goal.saved / goal.target).toFloat().coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                                        Text(money.format(goal.saved) + " / " + money.format(goal.target), color = financialColor(goal.saved))
+                                        Text(money.format(goal.saved) + " / " + money.format(goal.target), color = financialColor(goal.saved, MaterialTheme.colorScheme.tertiary))
                                         if (goal.deadline > 0L) Text("Prazo: " + SimpleDateFormat("dd/MM/yyyy", Locale("pt","BR")).format(Date(goal.deadline)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                                     }
                                     if (goalOrder == "Personalizada" && !selectingGoals) {
@@ -1444,7 +1444,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column { Text("Entradas", color = Green, fontSize = 11.sp); Text(money.format(selected.income), color = Green, fontWeight = FontWeight.SemiBold) }
                                 Column { Text("Despesas", color = Red, fontSize = 11.sp); Text(money.format(selected.expenses), color = Red, fontWeight = FontWeight.SemiBold) }
-                                Column { Text("Resultado", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp); Text(money.format(selected.net), color = financialColor(selected.net), fontWeight = FontWeight.Bold) }
+                                Column { Text("Resultado", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp); Text(money.format(selected.net), color = financialColor(selected.net, MaterialTheme.colorScheme.tertiary), fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
@@ -1463,7 +1463,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = summaryExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SummaryCard("Saldo", money.format(income-expenses), financialColor(income-expenses))
+                        SummaryCard("Saldo", money.format(income-expenses), financialColor(income-expenses, MaterialTheme.colorScheme.tertiary))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) { SummaryCard("Entrada", money.format(income), Green) }
                             Box(Modifier.weight(1f)) { SummaryCard("Despesa", money.format(expenses), Red) }
@@ -1490,7 +1490,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                             CompactGoalRate("Semana", money.format(requiredPerWeek), Modifier.weight(1f))
                             CompactGoalRate("Mês", money.format(requiredPerMonth), Modifier.weight(1f))
                         }
-                        SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved))
+                        SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved, MaterialTheme.colorScheme.tertiary))
                     }
                 }
             }
