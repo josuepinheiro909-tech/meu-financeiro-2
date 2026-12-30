@@ -1003,7 +1003,7 @@ fun GoalsScreen(
                     }
                     if (groupName !in collapsedGoalGroups) {
                         items(groupItems, key = { it.id }) { goal ->
-                            Card(Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Card(Modifier.fillMaxWidth().animateItem().clickable { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = Color(goal.color).copy(alpha = 0.13f))) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                                     Column(Modifier.weight(1f)) {
