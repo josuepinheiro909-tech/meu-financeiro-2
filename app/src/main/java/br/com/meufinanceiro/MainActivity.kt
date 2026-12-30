@@ -1599,10 +1599,13 @@ fun SettingsScreen(
         if (uri != null) {
             try {
                 val file = java.io.File(context.filesDir, "background_photo")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
-                }
-                if (file.exists() && file.length() > 0L) onBackgroundImageChange(file.absolutePath)
+                val temporary = java.io.File(context.filesDir, "background_photo.tmp")
+                val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Foto indisponível")
+                input.use { source -> temporary.outputStream().use { output -> source.copyTo(output) } }
+                if (!temporary.exists() || temporary.length() <= 0L) throw IllegalStateException("Foto vazia")
+                temporary.copyTo(file, overwrite = true)
+                temporary.delete()
+                onBackgroundImageChange(file.absolutePath)
             } catch (_: Exception) {
                 android.widget.Toast.makeText(context, "Não foi possível usar essa foto.", android.widget.Toast.LENGTH_LONG).show()
             }
