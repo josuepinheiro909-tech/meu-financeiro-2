@@ -1923,7 +1923,7 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
                 if (deadline > 0L) TextButton(onClick = { deadline = 0L }) { Text("Remover prazo") }
             }
         } },
-        confirmButton={ TextButton(enabled = title.isNotBlank() && parseMoney(target) != null, onClick={ val value=parseMoney(target); if(title.isNotBlank() && value!=null) onSave(title.trim(),value,emoji,deadline,existing?.group.orEmpty(), selectedColor) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
+        confirmButton={ TextButton(enabled = title.isNotBlank() && emoji.isNotBlank() && parseMoney(target) != null, onClick={ val value=parseMoney(target); if(title.isNotBlank() && emoji.isNotBlank() && value!=null) onSave(title.trim(),value,emoji.trim(),deadline,existing?.group.orEmpty(), selectedColor) }) { Text(if(existing==null) "Criar meta" else "Salvar") } },
         dismissButton={ TextButton(onClick=onDismiss) { Text("Cancelar") } })
 }
 
