@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 
 class FinanceWidgetProvider : AppWidgetProvider() {
@@ -25,19 +26,18 @@ class FinanceWidgetProvider : AppWidgetProvider() {
         private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val data = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val views = RemoteViews(context.packageName, R.layout.widget_finance)
-            views.setTextViewText(R.id.widget_daily, data.getString("daily_required", "R$ 0,00"))
-            views.setTextViewText(R.id.widget_monthly, data.getString("monthly_required", "R$ 0,00"))
-            views.setTextViewText(R.id.widget_goal_name, data.getString("goal_name", "Nenhuma meta"))
-            views.setTextViewText(R.id.widget_goal_progress, data.getString("goal_progress", "Crie uma meta no aplicativo"))
-            views.setProgressBar(R.id.widget_goal_bar, 100, data.getInt("goal_percent", 0).coerceIn(0, 100), false)
+            val mode = data.getString("widget_mode_label", "Necessário por dia").orEmpty()
+            val isProgress = mode == "Progresso da meta"
+            views.setTextViewText(R.id.widget_mode, mode.uppercase())
+            views.setTextViewText(R.id.widget_goal_name, data.getString("widget_goal_name", "Nenhuma meta"))
+            views.setTextViewText(R.id.widget_goal_value, data.getString("widget_goal_value", "Escolha uma meta no aplicativo"))
+            views.setViewVisibility(R.id.widget_goal_bar, if (isProgress) View.VISIBLE else View.GONE)
+            views.setProgressBar(R.id.widget_goal_bar, 100, data.getInt("widget_goal_percent", 0).coerceIn(0, 100), false)
 
             val launch = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            val pending = PendingIntent.getActivity(
-                context, widgetId, launch,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            val pending = PendingIntent.getActivity(context, widgetId, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             views.setOnClickPendingIntent(R.id.widget_root, pending)
             manager.updateAppWidget(widgetId, views)
         }
