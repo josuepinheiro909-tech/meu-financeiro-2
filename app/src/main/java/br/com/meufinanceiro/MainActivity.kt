@@ -1876,7 +1876,7 @@ fun SettingsScreen(
                     when (accentName) { "Preto" -> Color(0xFF202124); "Azul" -> Color(0xFF1976D2); "Branco" -> Color.White; else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2)) },
                     { onAccentChange("Preto") }, { paletteTarget = "accent" })
                 AppearanceColorRow("Caixas e cartões", "Fundos dos painéis e cartões",
-                    if (boxColorName == "Padrão") { if (themeMode == "Claro") Color.White else Color(0xFF242424) } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424)),
+                    if (boxColorName == "Padrão") Color(0xFF62696E) else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF62696E)),
                     { onBoxColorChange("#FF62696E") }, { paletteTarget = "boxes" })
                 Text("Transparência dos cartões", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
