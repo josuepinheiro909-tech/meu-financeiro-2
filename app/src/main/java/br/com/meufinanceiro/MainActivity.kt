@@ -90,6 +90,7 @@ private val BACKGROUND_KEY = stringPreferencesKey("background_color")
 private val BOX_COLOR_KEY = stringPreferencesKey("box_color")
 private val NUMBER_COLOR_KEY = stringPreferencesKey("number_color")
 private val BOX_OPACITY_KEY = stringPreferencesKey("box_opacity")
+private val THEME_DEFAULT_MIGRATED_KEY = stringPreferencesKey("theme_default_migrated")
 private val BACKGROUND_IMAGE_KEY = stringPreferencesKey("background_image_uri")
 private val BACKUP_TREE_KEY = stringPreferencesKey("backup_tree_uri")
 private val BACKUP_NAME_KEY = stringPreferencesKey("backup_name")
@@ -379,6 +380,14 @@ fun FinanceApp() {
     }
     val accentName = (prefs[ACCENT_KEY] ?: "Azul").let { if (it in listOf("Roxo", "Verde", "Laranja")) "Preto" else it }
     val themeMode = prefs[THEME_KEY] ?: "Escuro"
+    LaunchedEffect(prefs[THEME_KEY], prefs[THEME_DEFAULT_MIGRATED_KEY]) {
+        if (prefs[THEME_DEFAULT_MIGRATED_KEY] != "yes") {
+            context.financeDataStore.edit { values ->
+                if (values[THEME_KEY] == null || values[THEME_KEY] == "Sistema") values[THEME_KEY] = "Escuro"
+                values[THEME_DEFAULT_MIGRATED_KEY] = "yes"
+            }
+        }
+    }
     val backgroundName = (prefs[BACKGROUND_KEY] ?: "Preto").let { if (it in listOf("Padrão", "Grafite", "Verde", "Areia")) "Preto" else it }
     val boxColorName = prefs[BOX_COLOR_KEY] ?: "Padrão"
     val boxOpacity = (prefs[BOX_OPACITY_KEY]?.toIntOrNull() ?: 100).coerceIn(1, 100) / 100f
