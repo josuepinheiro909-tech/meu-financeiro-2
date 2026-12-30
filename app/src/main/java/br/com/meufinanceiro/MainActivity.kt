@@ -689,7 +689,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             Surface(shape = RoundedCornerShape(15.dp), color = Accent) {
                 Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Color.White, modifier = Modifier.padding(10.dp).size(25.dp))
             }
-            Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text("MEU", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 Text("Financeiro", color = MaterialTheme.colorScheme.onSurface, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
             }
