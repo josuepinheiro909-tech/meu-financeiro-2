@@ -114,7 +114,7 @@ private fun decodeCategories(raw: String?): List<String> = try {
     }
 } catch (_: Exception) { emptyList() }
 private val Accent = Color(0xFF202124)
-private val DefaultPastelCard = Color(0xFF62696E)
+private val DefaultPastelCard = Color(0xFF70787D)
 private val Green = Color(0xFF65D6A1)
 private val Red = Color(0xFFFF7777)
 
@@ -417,7 +417,7 @@ fun FinanceApp() {
         }
     }
     val backgroundName = (prefs[BACKGROUND_KEY] ?: "Preto").let { if (it in listOf("Padrão", "Grafite", "Verde", "Areia")) "Preto" else it }
-    val boxColorName = prefs[BOX_COLOR_KEY] ?: "#FF62696E"
+    val boxColorName = prefs[BOX_COLOR_KEY] ?: "#FF70787D"
     val boxOpacity = (prefs[BOX_OPACITY_KEY]?.toIntOrNull() ?: 100).coerceIn(1, 100) / 100f
     val numberColorName = prefs[NUMBER_COLOR_KEY] ?: "#FFFFFFFF"
     val numberColor = runCatching { Color(android.graphics.Color.parseColor(numberColorName)) }.getOrDefault(Color.White)
@@ -1129,8 +1129,7 @@ fun GoalsScreen(
         if (currentGoal == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Minhas metas", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                if (!selectingGoals) Button(onClick = { newGroupName = ""; showCreateGroupDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) { Text("Grupos") }
-                else Button(onClick = { selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Cancelar") }
+                if (selectingGoals) Button(onClick = { selectingGoals = false; selectedGoalIds = emptySet(); pendingGroupName = null }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Cancelar") }
             }
             if (selectingGoals) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (pendingGroupName != null && pendingGroupName!!.isNotEmpty()) TextButton(enabled = selectedGoalIds.isNotEmpty(), onClick = {
@@ -1169,7 +1168,7 @@ fun GoalsScreen(
                     item(key = "group-$groupName") {
                         val groupCollapsed = groupName in collapsedGoalGroups
                         val arrowRotation by animateFloatAsState(if (groupCollapsed) -90f else 0f, animationSpec = tween(220), label = "group-arrow")
-                        FadeCard("goal-group-" + groupName, Modifier.fillMaxWidth(), Color(groupItems.firstOrNull()?.color ?: 0xFF62696E), RoundedCornerShape(16.dp), onClick = {
+                        FadeCard("goal-group-" + groupName, Modifier.fillMaxWidth(), Color(groupItems.firstOrNull()?.color ?: 0xFF70787D), RoundedCornerShape(16.dp), onClick = {
                             onCollapsedGroupsChange(if (groupCollapsed) collapsedGoalGroups - groupName else collapsedGoalGroups + groupName)
                         }) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1402,12 +1401,12 @@ fun GoalsScreen(
                     groupNames.forEach { name ->
                         var groupNameDraft by remember(name) { mutableStateOf(name) }
                         var groupIconDraft by remember(name) { mutableStateOf(goals.firstOrNull { it.group.trim() == name }?.groupIcon ?: "📁") }
-                        var groupColorDraft by remember(name) { mutableLongStateOf(goals.firstOrNull { it.group.trim() == name }?.color ?: 0xFF62696E) }
+                        var groupColorDraft by remember(name) { mutableLongStateOf(goals.firstOrNull { it.group.trim() == name }?.color ?: 0xFF70787D) }
                         var editingThisGroup by remember(name) { mutableStateOf(false) }
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(name, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { editingThisGroup = !editingThisGroup; groupNameDraft = name; groupIconDraft = goals.firstOrNull { it.group.trim() == name }?.groupIcon ?: "📁"; groupColorDraft = goals.firstOrNull { it.group.trim() == name }?.color ?: 0xFF62696E }) { Text(if (editingThisGroup) "Fechar" else "Editar") }
+                                TextButton(onClick = { editingThisGroup = !editingThisGroup; groupNameDraft = name; groupIconDraft = goals.firstOrNull { it.group.trim() == name }?.groupIcon ?: "📁"; groupColorDraft = goals.firstOrNull { it.group.trim() == name }?.color ?: 0xFF70787D }) { Text(if (editingThisGroup) "Fechar" else "Editar") }
                             }
                             if (editingThisGroup) {
                                 OutlinedTextField(groupNameDraft, { groupNameDraft = it }, label = { Text("Nome do grupo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1824,7 +1823,7 @@ fun SettingsScreen(
     var pinConfirm by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf("") }
     val palette = listOf(
-        0xFF202124,0xFF42474B,0xFF62696E,0xFF858B8F,0xFFB8BEC1,0xFFFFFFFF,
+        0xFF202124,0xFF42474B,0xFF70787D,0xFF858B8F,0xFFB8BEC1,0xFFFFFFFF,
         0xFFE7BFC0,0xFFD99A9D,0xFFC77E84,0xFFEBC9B8,0xFFDFB69E,0xFFCFA48A,
         0xFFF0E0B8,0xFFE4D39A,0xFFC7C99A,0xFFB7C7A8,0xFF91AD94,0xFF789A83,
         0xFFB5D0C9,0xFF91B9B0,0xFFA9D0D4,0xFFB7CEDF,0xFF9FBBD2,0xFF829FB9,
@@ -1876,8 +1875,8 @@ fun SettingsScreen(
                     when (accentName) { "Preto" -> Color(0xFF202124); "Azul" -> Color(0xFF1976D2); "Branco" -> Color.White; else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2)) },
                     { onAccentChange("Preto") }, { paletteTarget = "accent" })
                 AppearanceColorRow("Caixas e cartões", "Fundos dos painéis e cartões",
-                    if (boxColorName == "Padrão") Color(0xFF62696E) else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF62696E)),
-                    { onBoxColorChange("#FF62696E") }, { paletteTarget = "boxes" })
+                    if (boxColorName == "Padrão") Color(0xFF70787D) else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF70787D)),
+                    { onBoxColorChange("#FF70787D") }, { paletteTarget = "boxes" })
                 Text("Transparência dos cartões", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Todos os cartões", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -1983,7 +1982,7 @@ fun SettingsScreen(
                 "Azul" -> Color(0xFF1976D2)
                 else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2))
             }
-            "boxes" -> if (boxColorName == "Padrão") Color(0xFF62696E) else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF62696E))
+            "boxes" -> if (boxColorName == "Padrão") Color(0xFF70787D) else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF70787D))
             "numbers" -> runCatching { Color(android.graphics.Color.parseColor(numberColorName)) }.getOrDefault(Color.White)
             "income" -> runCatching { Color(android.graphics.Color.parseColor(homeIncomeColorName)) }.getOrDefault(Color(0xFF596F62))
             "expense" -> runCatching { Color(android.graphics.Color.parseColor(homeExpenseColorName)) }.getOrDefault(Color(0xFF765D60))
@@ -2238,7 +2237,7 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
     var target by remember(existing?.id) { mutableStateOf(existing?.target?.let { moneyInput(it) } ?: "") }
     var emoji by remember(existing?.id) { mutableStateOf(existing?.emoji ?: "🎯") }
     var deadline by remember(existing?.id) { mutableLongStateOf(existing?.deadline ?: 0L) }
-    var selectedColor by remember(existing?.id) { mutableLongStateOf(existing?.color ?: 0xFF62696E) }
+    var selectedColor by remember(existing?.id) { mutableLongStateOf(existing?.color ?: 0xFF70787D) }
     val context = LocalContext.current
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Nova meta" else "Editar meta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
