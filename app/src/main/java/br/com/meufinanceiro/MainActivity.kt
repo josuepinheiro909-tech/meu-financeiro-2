@@ -95,6 +95,7 @@ private val PIN_HASH_KEY = stringPreferencesKey("pin_hash")
 private val RECURRENCES_KEY = stringPreferencesKey("recurrences")
 private val CATEGORIES_KEY = stringPreferencesKey("saved_categories")
 private val HIDDEN_CATEGORIES_KEY = stringPreferencesKey("hidden_categories")
+private val REPORT_CATEGORY_ORDER_KEY = stringPreferencesKey("report_category_order")
 private val GOAL_QUICK_AMOUNTS_KEY = stringPreferencesKey("goal_quick_amounts")
 private fun encodeCategories(items: List<String>): String = JSONArray(items.distinct()).toString()
 private fun decodeCategories(raw: String?): List<String> = try {
@@ -334,6 +335,7 @@ fun FinanceApp() {
             .filter { it.isNotBlank() && it !in hidden }.distinct()
             .sortedWith(compareByDescending<String> { lastUsed[it] ?: Long.MIN_VALUE }.thenBy { it.lowercase() })
     }
+    val reportCategoryOrder = remember(prefs[REPORT_CATEGORY_ORDER_KEY]) { decodeCategories(prefs[REPORT_CATEGORY_ORDER_KEY]) }
     val savedPinHash = prefs[PIN_HASH_KEY].orEmpty()
     var unlocked by remember { mutableStateOf(savedPinHash.isBlank()) }
     LaunchedEffect(prefs[RECURRENCES_KEY]) {
@@ -556,7 +558,7 @@ fun FinanceApp() {
                     deleteGoals(selected.map { it.id }.toSet())
                 },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onReorderGoals = { reordered -> saveGoals(reordered) })
-                3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding))
+                3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding), reportCategoryOrder = reportCategoryOrder, onCategoryOrderChange = { order -> scope.launch { context.financeDataStore.edit { it[REPORT_CATEGORY_ORDER_KEY] = encodeCategories(order) } } })
                 else -> SettingsScreen(Modifier.padding(padding), quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, boxColorName = boxColorName, onBoxColorChange = { name -> scope.launch { context.financeDataStore.edit { it[BOX_COLOR_KEY] = name } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
                 }
             }
@@ -960,7 +962,6 @@ fun GoalsScreen(
     var pendingGroupAction by remember { mutableStateOf("Mover") }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var newGroupName by remember { mutableStateOf("") }
-    var editingGroupOrder by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var invalidDeadline by remember { mutableStateOf(false) }
     LaunchedEffect(openGoalId) {
@@ -1023,22 +1024,6 @@ fun GoalsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(groupName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${groupItems.size} meta(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            TextButton(onClick = { editingGroupOrder = !editingGroupOrder }) { Text(if (editingGroupOrder) "Concluir" else "Editar") }
-                            if (editingGroupOrder) {
-                                val groupOrderNames = groupedGoals.keys.toList()
-                                val groupPosition = groupOrderNames.indexOf(groupName)
-                                IconButton(enabled = groupPosition > 0, onClick = {
-                                    val names = groupOrderNames.toMutableList()
-                                    java.util.Collections.swap(names, groupPosition, groupPosition - 1)
-                                    onReorderGoals(names.flatMap { n -> goals.filter { it.group.trim().ifBlank { "Sem grupo" } == n } })
-                                    goalOrder = "Personalizada"
-                                }) { Text("↑", fontSize = 20.sp, color = if (groupPosition > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
-                                IconButton(enabled = groupPosition < groupOrderNames.lastIndex, onClick = {
-                                    val names = groupOrderNames.toMutableList()
-                                    java.util.Collections.swap(names, groupPosition, groupPosition + 1)
-                                    onReorderGoals(names.flatMap { n -> goals.filter { it.group.trim().ifBlank { "Sem grupo" } == n } })
-                                    goalOrder = "Personalizada"
-                                }) { Text("↓", fontSize = 20.sp, color = if (groupPosition < groupOrderNames.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                         }
                     }
@@ -1274,12 +1259,16 @@ private data class ReportBucket(
 }
 
 @Composable
-fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberFormat, modifier: Modifier = Modifier) {
+fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberFormat, modifier: Modifier = Modifier, reportCategoryOrder: List<String> = emptyList(), onCategoryOrderChange: (List<String>) -> Unit = {}) {
     val income = items.filter { it.income }.sumOf { it.amount }
     val expenses = items.filter { !it.income }.sumOf { it.amount }
     val totalSaved = goals.sumOf { it.saved }
     val totalTarget = goals.sumOf { it.target }
-    val byCategory = items.groupBy { it.category.ifBlank { "Sem categoria" } }.toList().sortedByDescending { (_, entries) -> entries.sumOf { it.amount } }
+    val groupedCategories = items.groupBy { it.category.ifBlank { "Sem categoria" } }.toList()
+    val byCategory = groupedCategories.sortedWith(
+        compareBy<Pair<String, List<Transaction>>> { pair -> reportCategoryOrder.indexOf(pair.first).let { if (it < 0) Int.MAX_VALUE else it } }
+            .thenByDescending { (_, entries) -> entries.sumOf { it.amount } }
+    )
     val now = System.currentTimeMillis()
     var period by remember { mutableStateOf("Horas") }
     var chartExpanded by remember { mutableStateOf(true) }
@@ -1287,6 +1276,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     var summaryExpanded by remember { mutableStateOf(true) }
     var goalsReportExpanded by remember { mutableStateOf(true) }
     var categoriesExpanded by remember { mutableStateOf(true) }
+    var editingCategoryOrder by remember { mutableStateOf(false) }
     var chartScale by remember { mutableFloatStateOf(1f) }
 
     val ranges = remember(period, now) {
@@ -1498,21 +1488,50 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         Spacer(Modifier.height(10.dp))
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().clickable { categoriesExpanded = !categoriesExpanded }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Categorias", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ExpandMore, contentDescription = "Recolher ou expandir categorias", modifier = Modifier.graphicsLayer { rotationZ = if (categoriesExpanded) 180f else 0f })
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Categorias", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).clickable { categoriesExpanded = !categoriesExpanded })
+                    TextButton(onClick = { editingCategoryOrder = !editingCategoryOrder }) {
+                        Text(if (editingCategoryOrder) "Concluir" else "Editar")
+                    }
+                    IconButton(onClick = { categoriesExpanded = !categoriesExpanded }) {
+                        Icon(Icons.Default.ExpandMore, contentDescription = if (categoriesExpanded) "Recolher categorias" else "Expandir categorias", modifier = Modifier.graphicsLayer { rotationZ = if (categoriesExpanded) 180f else 0f })
+                    }
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = categoriesExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (editingCategoryOrder && byCategory.isNotEmpty()) {
+                            Text("Use as setas para mudar a posição. Isso não altera nem agrupa lançamentos.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        }
                         if (byCategory.isEmpty()) Text("Ainda não há lançamentos por categoria.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        byCategory.forEach { (category, entries) ->
-                            val categoryIncome = entries.filter { it.income }.sumOf { it.amount }
-                            val categoryExpenses = entries.filter { !it.income }.sumOf { it.amount }
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(category, fontWeight = FontWeight.Bold)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Entradas", color = Green, fontSize = 12.sp); Text(money.format(categoryIncome), color = Green, fontWeight = FontWeight.SemiBold) }
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Saídas", color = Red, fontSize = 12.sp); Text(money.format(categoryExpenses), color = Red, fontWeight = FontWeight.SemiBold) }
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                            userScrollEnabled = true,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(byCategory, key = { it.first }) { (category, entries) ->
+                                val categoryIncome = entries.filter { it.income }.sumOf { it.amount }
+                                val categoryExpenses = entries.filter { !it.income }.sumOf { it.amount }
+                                val categoryPosition = byCategory.indexOfFirst { it.first == category }
+                                Card(Modifier.fillMaxWidth().animateItem(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(category, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                            if (editingCategoryOrder) {
+                                                IconButton(enabled = categoryPosition > 0, onClick = {
+                                                    val reordered = byCategory.map { it.first }.toMutableList()
+                                                    java.util.Collections.swap(reordered, categoryPosition, categoryPosition - 1)
+                                                    onCategoryOrderChange(reordered)
+                                                }) { Text("↑", fontSize = 20.sp) }
+                                                IconButton(enabled = categoryPosition < byCategory.lastIndex, onClick = {
+                                                    val reordered = byCategory.map { it.first }.toMutableList()
+                                                    java.util.Collections.swap(reordered, categoryPosition, categoryPosition + 1)
+                                                    onCategoryOrderChange(reordered)
+                                                }) { Text("↓", fontSize = 20.sp) }
+                                            }
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Entradas", color = Green, fontSize = 12.sp); Text(money.format(categoryIncome), color = Green, fontWeight = FontWeight.SemiBold) }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Saídas", color = Red, fontSize = 12.sp); Text(money.format(categoryExpenses), color = Red, fontWeight = FontWeight.SemiBold) }
+                                    }
                                 }
                             }
                         }
