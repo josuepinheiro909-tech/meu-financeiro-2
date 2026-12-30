@@ -1202,7 +1202,7 @@ fun GoalsScreen(
                     }
                     if (groupName !in collapsedGoalGroups) {
                         items(groupItems, key = { it.id }) { goal ->
-                            FadeCard("goal-list-" + goal.id, Modifier.fillMaxWidth().animateItem(), Color(goal.color), MaterialTheme.shapes.medium, onClick = { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }) {
+                            FadeCard("goal-list-" + goal.id, Modifier.fillMaxWidth().animateItem(), MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium, onClick = { if (selectingGoals) selectedGoalIds = if (goal.id in selectedGoalIds) selectedGoalIds - goal.id else selectedGoalIds + goal.id else selectedGoalId = goal.id }) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (selectingGoals) Checkbox(checked = goal.id in selectedGoalIds, onCheckedChange = { checked -> selectedGoalIds = if (checked) selectedGoalIds + goal.id else selectedGoalIds - goal.id })
                                     Column(Modifier.weight(1f)) {
@@ -1557,7 +1557,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
         chartScrollState.scrollTo(target.coerceIn(0, chartScrollState.maxValue))
     }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-        Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
+        Text("Relatórios", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(10.dp))
         FadeCard("card-1423", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
