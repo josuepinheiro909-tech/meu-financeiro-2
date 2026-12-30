@@ -492,13 +492,13 @@ fun FinanceApp() {
         colorScheme = if (darkUi) darkColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
             secondaryContainer = accentColor, onSecondaryContainer = onAccentColor,
-            background = appBackground, surface = Color(0xFF1C1F26), onBackground = Color.White, onSurface = Color.White,
-            surfaceVariant = Color(0xFF292E38), onSurfaceVariant = Color(0xFFCDD2DC), outline = Color(0xFF454B58)
+            background = appBackground, surface = accentColor, onBackground = Color.White, onSurface = onAccentColor,
+            surfaceVariant = accentColor.copy(alpha = 0.86f), onSurfaceVariant = onAccentColor.copy(alpha = 0.88f), outline = Color(0xFF454B58)
         ) else lightColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
             secondaryContainer = accentColor, onSecondaryContainer = onAccentColor,
-            background = appBackground, surface = Color(0xFFFFFFFF), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717),
-            surfaceVariant = Color(0xFFF0F1F5), onSurfaceVariant = Color(0xFF454B55), outline = Color(0xFFB9BEC8)
+            background = appBackground, surface = accentColor, onBackground = Color(0xFF171717), onSurface = onAccentColor,
+            surfaceVariant = accentColor.copy(alpha = 0.86f), onSurfaceVariant = onAccentColor.copy(alpha = 0.88f), outline = Color(0xFFB9BEC8)
         ),
         shapes = Shapes(
             extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
@@ -807,7 +807,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                 if (!selectingTransactions) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilledTonalButton(onClick = { showEditPicker = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Icon(Icons.Default.Edit, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Editar", fontSize = 11.sp) }
-                        FilledTonalButton(onClick = { showDeletePicker = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp), colors = ButtonDefaults.filledTonalButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Default.Delete, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Excluir", fontSize = 11.sp) }
+                        FilledTonalButton(onClick = { showDeletePicker = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp), colors = ButtonDefaults.filledTonalButtonColors(contentColor = Color.Black)) { Icon(Icons.Default.Delete, null, tint = Color.Black, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Excluir", color = Color.Black, fontSize = 11.sp) }
                         FilledTonalButton(onClick = { selectingTransactions = true; selectedTransactionIds = emptySet() }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("Selecionar", fontSize = 11.sp) }
                     }
                 } else {
