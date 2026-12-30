@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.documentfile.provider.DocumentFile
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -101,6 +102,8 @@ private val HIDDEN_CATEGORIES_KEY = stringPreferencesKey("hidden_categories")
 private val REPORT_CATEGORY_ORDER_KEY = stringPreferencesKey("report_category_order")
 private val GOAL_QUICK_AMOUNTS_KEY = stringPreferencesKey("goal_quick_amounts")
 private val WIDGET_GOALS_KEY = stringPreferencesKey("widget_manual_goal_ids")
+private val WIDGET_MODE_KEY = stringPreferencesKey("widget_mode")
+private val WIDGET_SELECTED_GOAL_KEY = stringPreferencesKey("widget_selected_goal_id")
 private fun encodeCategories(items: List<String>): String = JSONArray(items.distinct()).toString()
 private fun decodeCategories(raw: String?): List<String> = try {
     if (raw.isNullOrBlank()) emptyList() else {
@@ -128,15 +131,11 @@ private fun FadeCard(
 ) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("card_opacity", Context.MODE_PRIVATE) }
-    var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, 1f).coerceIn(0.01f, 1f)) }
-    val fadeModifier = modifier
-        .background(containerColor.copy(alpha = opacity), shape)
-        .pointerInput(cardKey) {
-            detectTapGestures(onDoubleTap = {
-                opacity = if (opacity <= 0.0101f) 1f else (opacity - 0.33f).coerceAtLeast(0.01f)
-                preferences.edit().putFloat(cardKey, opacity).apply()
-            })
-        }
+    var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, if (cardKey == "home-income" || cardKey == "home-expense") 0.34f else 1f).coerceIn(0.01f, 1f)) }
+    val fadeModifier = Modifier.combinedClickable(onClick = {}, onDoubleClick = {
+        opacity = if (opacity <= 0.0101f) 1f else (opacity - 0.33f).coerceAtLeast(0.01f)
+        preferences.edit().putFloat(cardKey, opacity).apply()
+    }).then(modifier).background(containerColor.copy(alpha = opacity), shape)
     Card(modifier = fadeModifier, colors = CardDefaults.cardColors(containerColor = Color.Transparent), shape = shape, content = content)
 }
 
@@ -439,7 +438,9 @@ fun FinanceApp() {
     val onBoxColor = if (boxColor.luminance() < 0.42f) Color.White else Color(0xFF171717)
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
     val manualWidgetGoalIds = remember(prefs[WIDGET_GOALS_KEY]) { decodeCategories(prefs[WIDGET_GOALS_KEY]) }
-    LaunchedEffect(prefs[TRANSACTIONS_KEY], prefs[GOALS_KEY], prefs[WIDGET_GOALS_KEY], savedPinHash) {
+    val widgetMode = prefs[WIDGET_MODE_KEY] ?: "D"
+    val selectedWidgetGoalId = prefs[WIDGET_SELECTED_GOAL_KEY].orEmpty()
+    LaunchedEffect(prefs[TRANSACTIONS_KEY], prefs[GOALS_KEY], prefs[WIDGET_GOALS_KEY], prefs[WIDGET_MODE_KEY], prefs[WIDGET_SELECTED_GOAL_KEY], savedPinHash) {
         val widgetPrefs = context.getSharedPreferences(FinanceWidgetProvider.PREFS, Context.MODE_PRIVATE).edit()
         val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
         val remainingGoals = goals.filter { it.target > it.saved }
@@ -452,27 +453,29 @@ fun FinanceApp() {
             val days = if (g.deadline > nowForWidget) ((g.deadline - nowForWidget) / 86400000L + 1).coerceAtLeast(1) else 0L
             (g.target - g.saved) / (if (days > 0) ((days + 29) / 30).coerceAtLeast(1) else 1)
         }
-        val autoGoals = goals.sortedByDescending { if (it.target > 0) (it.saved / it.target).coerceIn(0.0, 1.0) else 0.0 }
-        val selectedWidgetGoals = if (manualWidgetGoalIds.isEmpty()) autoGoals.take(4) else manualWidgetGoalIds.mapNotNull { id -> goals.firstOrNull { it.id == id } }.take(4)
-        val featuredGoal = selectedWidgetGoals.firstOrNull() ?: autoGoals.firstOrNull()
-        widgetPrefs.putString("daily_required", currency.format(requiredPerDay))
-            .putString("monthly_required", currency.format(requiredPerMonth))
-            .putString("goal_name", featuredGoal?.title ?: "Nenhuma meta")
-            .putString("goal_progress", featuredGoal?.let { currency.format(it.saved) + " / " + currency.format(it.target) } ?: "Crie uma meta no aplicativo")
-            .putInt("goal_percent", featuredGoal?.let { if (it.target > 0) (it.saved / it.target * 100).toInt().coerceIn(0, 100) else 0 } ?: 0)
-            .putString("progress_goals", if (savedPinHash.isNotBlank()) "" else JSONArray().apply {
-                selectedWidgetGoals.forEach { g -> put(JSONObject().apply {
-                    put("id", g.id); put("emoji", g.emoji); put("title", g.title)
-                    put("saved", currency.format(g.saved)); put("target", currency.format(g.target))
-                    put("percent", if (g.target > 0) (g.saved / g.target * 100).toInt().coerceIn(0, 100) else 0)
-                    put("color", g.color)
-                }) }
-            }.toString())
+        val featuredGoal = goals.firstOrNull { it.id == selectedWidgetGoalId } ?: goals.firstOrNull()
+        val goalDays = featuredGoal?.let { if (it.deadline > nowForWidget) ((it.deadline - nowForWidget) / 86400000L + 1).coerceAtLeast(1) else 0L } ?: 0L
+        val goalRemaining = featuredGoal?.let { (it.target - it.saved).coerceAtLeast(0.0) } ?: 0.0
+        val goalDivisor = when (widgetMode) { "S" -> if (goalDays > 0) ((goalDays + 6) / 7).coerceAtLeast(1) else 0L; "M" -> if (goalDays > 0) ((goalDays + 29) / 30).coerceAtLeast(1) else 0L; else -> goalDays }
+        val goalPercent = featuredGoal?.let { if (it.target > 0) (it.saved / it.target * 100).toInt().coerceIn(0, 100) else 0 } ?: 0
+        val modeLabel = when (widgetMode) { "S" -> "Necessário por semana"; "M" -> "Necessário por mês"; "P" -> "Progresso da meta"; else -> "Necessário por dia" }
+        val modeValue = when {
+            featuredGoal == null -> "Escolha uma meta no aplicativo"
+            widgetMode == "P" -> "${goalPercent}% concluído • ${currency.format(featuredGoal.saved)} / ${currency.format(featuredGoal.target)}"
+            goalRemaining <= 0.0 -> "Meta concluída"
+            goalDivisor > 0 -> currency.format(goalRemaining / goalDivisor)
+            else -> "Defina um prazo na meta"
+        }
+        widgetPrefs.putString("widget_mode_label", modeLabel)
+            .putString("widget_goal_name", featuredGoal?.let { it.emoji + " " + it.title } ?: "Nenhuma meta")
+            .putString("widget_goal_value", modeValue)
+            .putInt("widget_goal_percent", goalPercent)
+            .putString("progress_goals", "")
         if (savedPinHash.isNotBlank()) {
             widgetPrefs.putString("balance", "••••••").putString("income", "••••")
                 .putString("expenses", "••••").putString("daily_required", "••••")
-                .putString("monthly_required", "••••").putString("goal_name", "Dados protegidos")
-                .putString("goal_progress", "Abra o app e use seu PIN").putInt("goal_percent", 0)
+                .putString("monthly_required", "••••").putString("widget_goal_name", "Dados protegidos")
+                .putString("widget_goal_value", "Abra o app e use seu PIN").putInt("widget_goal_percent", 0)
         } else {
             val totalIncome = transactions.filter { it.income }.sumOf { it.amount }
             val totalExpenses = transactions.filterNot { it.income }.sumOf { it.amount }
@@ -891,8 +894,7 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             Text("Lançamentos recentes", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Últimos 3", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         }
-        if (transactions.isEmpty()) Text("Nenhum lançamento por enquanto. Toque em + para começar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else transactions.sortedByDescending { it.date }.take(3).forEach { t -> TransactionCard(t, money) { onEdit(t) } }
+        if (transactions.isNotEmpty()) transactions.sortedByDescending { it.date }.take(3).forEach { t -> TransactionCard(t, money) { onEdit(t) } }
         Spacer(Modifier.height(4.dp))
     }
 }
@@ -989,6 +991,7 @@ fun TransactionsScreen(items: List<Transaction>, recurrences: List<RecurringTran
                 if (safeRecurrences.isEmpty()) item { Text("Nenhuma repetição ativa.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (filtered.isEmpty()) item { Text("Nenhum lançamento por enquanto. Toque em + para começar.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) }
             items(filtered, key = { it.id }) { item ->
                 TransactionCard(item, money, selected = selectingTransactions && item.id in selectedTransactionIds, readOnly = false) {
                     if (selectingTransactions) selectedTransactionIds = if (item.id in selectedTransactionIds) selectedTransactionIds - item.id else selectedTransactionIds + item.id
@@ -1632,12 +1635,14 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SummaryCard("Valor total", money.format(totalTarget), MaterialTheme.colorScheme.tertiary)
                         SummaryCard("Metas criadas", goals.size.toString(), MaterialTheme.colorScheme.tertiary)
+                        Text("Necessário por", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Dia", "Semana", "Mês").forEach { label -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium) } }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(requiredPerDay, requiredPerWeek, requiredPerMonth).forEach { value -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(money.format(value), color = MaterialTheme.colorScheme.tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) } }
+                        }
                         SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved, MaterialTheme.colorScheme.tertiary))
-                        Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Text("Necessário para atingir as metas", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        SummaryCard("Necessário por dia", money.format(requiredPerDay), MaterialTheme.colorScheme.tertiary)
-                        SummaryCard("Necessário por semana", money.format(requiredPerWeek), MaterialTheme.colorScheme.tertiary)
-                        SummaryCard("Necessário por mês", money.format(requiredPerMonth), MaterialTheme.colorScheme.tertiary)
                     }
                 }
             }
