@@ -19,6 +19,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -1225,6 +1226,7 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
     var summaryExpanded by remember { mutableStateOf(true) }
     var goalsReportExpanded by remember { mutableStateOf(true) }
     var categoriesExpanded by remember { mutableStateOf(true) }
+    var chartScale by remember { mutableFloatStateOf(1f) }
 
     val ranges = remember(period, now) {
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
@@ -1330,15 +1332,19 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     else -> "Últimos 12 meses"
                 }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 val maxValue = (ranges.maxOfOrNull { maxOf(it.income, it.expenses) } ?: 0.0).coerceAtLeast(1.0)
-                val graphWidth = (ranges.size * 48).coerceAtLeast(300).dp
+                val graphWidth = ((ranges.size * 48).coerceAtLeast(300) * chartScale).dp
                 Row(Modifier.fillMaxWidth().horizontalScroll(chartScrollState)) {
                     Canvas(
-                        Modifier.width(graphWidth).height(190.dp).pointerInput(period, ranges.size) {
-                            detectTapGestures { tap ->
-                                val slot = size.width.toFloat() / ranges.size.coerceAtLeast(1)
-                                selectedIndex = (tap.x / slot).toInt().coerceIn(0, ranges.lastIndex)
+                        Modifier.width(graphWidth).height(190.dp)
+                            .pointerInput(period, ranges.size) {
+                                detectTapGestures { tap ->
+                                    val slot = size.width.toFloat() / ranges.size.coerceAtLeast(1)
+                                    selectedIndex = (tap.x / slot).toInt().coerceIn(0, ranges.lastIndex)
+                                }
                             }
-                        }
+                            .pointerInput(period) {
+                                detectTransformGestures { _, _, zoom, _ -> chartScale = (chartScale * zoom).coerceIn(0.55f, 2.5f) }
+                            }
                     ) {
                         if (ranges.isNotEmpty()) {
                             val padTop = 12.dp.toPx()
@@ -1374,9 +1380,11 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Período: ${selected.label}", fontWeight = FontWeight.SemiBold)
-                            Text("Entradas: ${money.format(selected.income)}", color = Green, fontSize = 13.sp)
-                            Text("Despesas: ${money.format(selected.expenses)}", color = Red, fontSize = 13.sp)
-                            Text("Resultado: ${money.format(selected.net)}", color = financialColor(selected.net), fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column { Text("Entradas", color = Green, fontSize = 11.sp); Text(money.format(selected.income), color = Green, fontWeight = FontWeight.SemiBold) }
+                                Column { Text("Despesas", color = Red, fontSize = 11.sp); Text(money.format(selected.expenses), color = Red, fontWeight = FontWeight.SemiBold) }
+                                Column { Text("Resultado", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp); Text(money.format(selected.net), color = financialColor(selected.net), fontWeight = FontWeight.Bold) }
+                            }
                         }
                     }
                 }
