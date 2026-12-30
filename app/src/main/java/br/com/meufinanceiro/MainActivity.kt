@@ -1542,6 +1542,25 @@ fun SummaryCard(title: String, value: String, color: Color) {
 }
 
 @Composable
+private fun AppearanceColorRow(
+    title: String,
+    subtitle: String,
+    color: Color,
+    onReset: () -> Unit,
+    onCustomize: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(36.dp).background(color, CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        TextButton(onClick = onReset, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Padrão") }
+        Button(onClick = onCustomize, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) { Text("Editar") }
+    }
+}
+
+@Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     quickAmounts: List<Int>,
@@ -1607,30 +1626,27 @@ fun SettingsScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Aparência", fontWeight = FontWeight.Bold)
-                Text("Cor principal", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Preto" to Color.Black, "Branco" to Color.White).forEach { (name,color) ->
-                        FilterChip(selected = accentName == name, onClick = { onAccentChange(name) }, label = { Text(name, color = if (name == "Preto") Color.White else MaterialTheme.colorScheme.onSurface) }, leadingIcon = { Box(Modifier.size(17.dp).background(color, CircleShape)) })
-                    }
-                    FilterChip(selected = accentName.startsWith("#"), onClick = { paletteTarget = "accent" }, label = { Text("Outras") })
+                Text("Personalização de cores", fontWeight = FontWeight.SemiBold)
+                Text("Escolha a cor e ajuste a transparência no mesmo controle.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                AppearanceColorRow("Cor principal", "Botões e destaques",
+                    when (accentName) { "Preto" -> if (themeMode == "Claro") Color(0xFF202124) else Color(0xFFE0E0E0); "Azul" -> Color(0xFF1976D2); "Branco" -> Color.White; else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2)) },
+                    { onAccentChange("Azul") }, { paletteTarget = "accent" })
+                AppearanceColorRow("Caixas e cartões", "Fundos dos painéis e cartões",
+                    if (boxColorName == "Padrão") { if (themeMode == "Claro") Color.White else Color(0xFF242424) } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424)),
+                    { onBoxColorChange("Padrão") }, { paletteTarget = "boxes" })
+                AppearanceColorRow("Fundo do aplicativo", "Cor atrás das telas",
+                    if (backgroundName == "Preto") Color.Black else runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black),
+                    { onBackgroundChange("Preto") }, { paletteTarget = "background" })
+                Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                Text("Imagem de fundo", fontWeight = FontWeight.SemiBold)
+                Text("Use uma foto da sua galeria ou volte para o fundo com cor.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                if (backgroundImageUri != null && java.io.File(backgroundImageUri).exists()) {
+                    AsyncImage(model = java.io.File(backgroundImageUri), contentDescription = "Foto de fundo selecionada", modifier = Modifier.fillMaxWidth().height(112.dp).clip(MaterialTheme.shapes.medium), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 }
-                OutlinedButton(onClick = { paletteTarget = "opacity-accent" }, modifier = Modifier.fillMaxWidth()) { Text("Opacidade da cor principal") }
-                Text("Cor das caixas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { onBoxColorChange("Padrão") }, modifier = Modifier.weight(1f)) { Text("Padrão") }
-                    OutlinedButton(onClick = { paletteTarget = "boxes" }, modifier = Modifier.weight(1f)) { Text("Cor") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text(if (backgroundImageUri == null) "Escolher foto" else "Trocar foto") }
+                    if (backgroundImageUri != null) OutlinedButton(onClick = { onBackgroundImageChange(null) }) { Text("Remover") }
                 }
-                OutlinedButton(onClick = { paletteTarget = "opacity-boxes" }, modifier = Modifier.fillMaxWidth()) { Text("Opacidade das caixas") }
-                Text("Cor de fundo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { onBackgroundChange("Preto") }, modifier = Modifier.weight(1f)) { Text("Padrão") }
-                    OutlinedButton(onClick = { paletteTarget = "background" }, modifier = Modifier.weight(1f)) { Text("Cor") }
-                }
-                OutlinedButton(onClick = { paletteTarget = "opacity-background" }, modifier = Modifier.fillMaxWidth()) { Text("Opacidade do fundo") }
-                OutlinedButton(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (backgroundImageUri == null) "Escolher foto da galeria" else "Trocar foto do fundo")
-                }
-                if (backgroundImageUri != null) TextButton(onClick = { onBackgroundImageChange(null) }) { Text("Remover foto e usar cor") }
                 Text("Tema do aplicativo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Sistema", "Claro", "Escuro").forEach { option ->
@@ -1665,68 +1681,59 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { if (pinValue.length !in 1..10) pinError = "Use de 1 a 10 números." else if (pinValue != pinConfirm) pinError = "Os PINs não coincidem." else { onSetPin(pinValue); showPinDialog = false } }) { Text("Salvar PIN") } },
             dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancelar") } })
     }
-    if (paletteTarget == "opacity-accent" || paletteTarget == "opacity-background" || paletteTarget == "opacity-boxes") {
-        val target = paletteTarget
-        val currentColor = when (target) {
-            "opacity-accent" -> when (accentName) {
-                "Preto" -> Color.Black
+    if (paletteTarget == "accent" || paletteTarget == "background" || paletteTarget == "boxes") {
+        val target = paletteTarget!!
+        val defaultColor = when (target) {
+            "accent" -> when (accentName) {
+                "Preto" -> if (themeMode == "Claro") Color(0xFF202124) else Color(0xFFE0E0E0)
                 "Branco" -> Color.White
                 "Azul" -> Color(0xFF1976D2)
                 else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2))
             }
-            "opacity-boxes" -> if (boxColorName == "Padrão") {
-                val defaultDark = when (themeMode) { "Claro" -> false; "Escuro" -> true; else -> isSystemInDarkTheme() }
-                if (defaultDark) Color(0xFF242424) else Color.White
-            } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424))
+            "boxes" -> if (boxColorName == "Padrão") { if (themeMode == "Claro") Color.White else Color(0xFF242424) } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424))
             else -> if (backgroundName == "Preto") Color.Black else runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black)
         }
-        var opacity by remember(target, currentColor) { mutableFloatStateOf(currentColor.alpha * 100f) }
+        var selectedColor by remember(target) { mutableStateOf(defaultColor) }
+        var opacity by remember(target) { mutableFloatStateOf(defaultColor.alpha * 100f) }
+        val title = when (target) { "accent" -> "Cor principal"; "boxes" -> "Caixas e cartões"; else -> "Fundo do aplicativo" }
         AlertDialog(
             onDismissRequest = { paletteTarget = null },
-            title = { Text(when (target) { "opacity-accent" -> "Opacidade da cor principal"; "opacity-boxes" -> "Opacidade das caixas"; else -> "Opacidade do fundo" }) },
+            title = { Text("Personalizar " + title) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${opacity.toInt()}%", color = MaterialTheme.colorScheme.onSurface)
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Escolha uma cor", fontWeight = FontWeight.SemiBold)
+                    palette.chunked(6).forEach { line ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            line.forEach { swatch ->
+                                Box(Modifier.size(34.dp).background(swatch, CircleShape)
+                                    .border(if (selectedColor == swatch) 3.dp else 1.dp, if (selectedColor == swatch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
+                                    .clickable { selectedColor = swatch.copy(alpha = opacity / 100f) })
+                            }
+                        }
+                    }
+                    Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Opacidade", fontWeight = FontWeight.SemiBold)
+                        Text(opacity.toInt().toString() + "%", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
                     Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0f..100f)
-                    Text("0% = transparente • 100% = cor sólida", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    Box(Modifier.fillMaxWidth().height(46.dp).background(Color.Gray.copy(alpha = 0.18f), MaterialTheme.shapes.medium).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)) {
-                        Box(Modifier.fillMaxSize().padding(4.dp).background(currentColor.copy(alpha = opacity / 100f), MaterialTheme.shapes.small))
+                    Text("Prévia", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Box(Modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium).padding(6.dp)) {
+                        Box(Modifier.fillMaxSize().background(selectedColor.copy(alpha = opacity / 100f), MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+                            Text("Meu Financeiro", color = if (selectedColor.luminance() < 0.45f) Color.White else Color(0xFF171717), fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val adjusted = currentColor.copy(alpha = opacity / 100f)
-                    val hex = String.format(Locale.US, "#%08X", adjusted.toArgb())
-                    when (target) {
-                        "opacity-accent" -> onAccentChange(hex)
-                        "opacity-boxes" -> onBoxColorChange(hex)
-                        else -> onBackgroundChange(hex)
-                    }
+                    val hex = String.format(Locale.US, "#%08X", selectedColor.copy(alpha = opacity / 100f).toArgb())
+                    when (target) { "accent" -> onAccentChange(hex); "boxes" -> onBoxColorChange(hex); else -> onBackgroundChange(hex) }
                     paletteTarget = null
                 }) { Text("Aplicar") }
             },
             dismissButton = { TextButton(onClick = { paletteTarget = null }) { Text("Cancelar") } }
         )
-    }
-    if (paletteTarget == "accent" || paletteTarget == "background" || paletteTarget == "boxes") {
-        AlertDialog(onDismissRequest = { paletteTarget = null }, title = { Text("Escolha uma cor") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    palette.chunked(6).forEach { line ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            line.forEach { color ->
-                                Box(Modifier.size(34.dp).background(color, CircleShape).clickable {
-                                    val hex = String.format(Locale.US, "#%08X", color.toArgb())
-                                    when (paletteTarget) { "accent" -> onAccentChange(hex); "boxes" -> onBoxColorChange(hex); else -> onBackgroundChange(hex) }
-                                    paletteTarget = null
-                                }.border(1.dp, Color.White, CircleShape))
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { paletteTarget = null }) { Text("Fechar") } })
     }
 }
 
