@@ -100,6 +100,7 @@ private val CATEGORIES_KEY = stringPreferencesKey("saved_categories")
 private val HIDDEN_CATEGORIES_KEY = stringPreferencesKey("hidden_categories")
 private val REPORT_CATEGORY_ORDER_KEY = stringPreferencesKey("report_category_order")
 private val GOAL_QUICK_AMOUNTS_KEY = stringPreferencesKey("goal_quick_amounts")
+private val WIDGET_GOALS_KEY = stringPreferencesKey("widget_manual_goal_ids")
 private fun encodeCategories(items: List<String>): String = JSONArray(items.distinct()).toString()
 private fun decodeCategories(raw: String?): List<String> = try {
     if (raw.isNullOrBlank()) emptyList() else {
@@ -437,29 +438,46 @@ fun FinanceApp() {
     val boxColor = if (boxColorName == "Padrão") { if (darkUi) Color(0xFF242424) else Color.White } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(if (darkUi) Color(0xFF242424) else Color.White)
     val onBoxColor = if (boxColor.luminance() < 0.42f) Color.White else Color(0xFF171717)
     val balance = transactions.sumOf { if (it.income) it.amount else -it.amount }
-    LaunchedEffect(prefs[TRANSACTIONS_KEY], prefs[GOALS_KEY], savedPinHash) {
+    val manualWidgetGoalIds = remember(prefs[WIDGET_GOALS_KEY]) { decodeCategories(prefs[WIDGET_GOALS_KEY]) }
+    LaunchedEffect(prefs[TRANSACTIONS_KEY], prefs[GOALS_KEY], prefs[WIDGET_GOALS_KEY], savedPinHash) {
         val widgetPrefs = context.getSharedPreferences(FinanceWidgetProvider.PREFS, Context.MODE_PRIVATE).edit()
+        val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
+        val remainingGoals = goals.filter { it.target > it.saved }
+        val nowForWidget = System.currentTimeMillis()
+        val requiredPerDay = remainingGoals.sumOf { g ->
+            val days = if (g.deadline > nowForWidget) ((g.deadline - nowForWidget) / 86400000L + 1).coerceAtLeast(1) else 0L
+            if (days > 0) (g.target - g.saved) / days else 0.0
+        }
+        val requiredPerMonth = remainingGoals.sumOf { g ->
+            val days = if (g.deadline > nowForWidget) ((g.deadline - nowForWidget) / 86400000L + 1).coerceAtLeast(1) else 0L
+            (g.target - g.saved) / (if (days > 0) ((days + 29) / 30).coerceAtLeast(1) else 1)
+        }
+        val autoGoals = remainingGoals.sortedByDescending { if (it.target > 0) it.saved / it.target else 0.0 }
+        val selectedWidgetGoals = if (manualWidgetGoalIds.isEmpty()) autoGoals.take(4) else manualWidgetGoalIds.mapNotNull { id -> goals.firstOrNull { it.id == id } }.take(4)
+        val featuredGoal = selectedWidgetGoals.firstOrNull() ?: autoGoals.firstOrNull()
+        widgetPrefs.putString("daily_required", currency.format(requiredPerDay))
+            .putString("monthly_required", currency.format(requiredPerMonth))
+            .putString("goal_name", featuredGoal?.title ?: "Nenhuma meta")
+            .putString("goal_progress", featuredGoal?.let { currency.format(it.saved) + " / " + currency.format(it.target) } ?: "Crie uma meta no aplicativo")
+            .putInt("goal_percent", featuredGoal?.let { if (it.target > 0) (it.saved / it.target * 100).toInt().coerceIn(0, 100) else 0 } ?: 0)
+            .putString("progress_goals", if (savedPinHash.isNotBlank()) "" else selectedWidgetGoals.joinToString("|") { g ->
+                listOf(g.id, g.emoji, g.title, currency.format(g.saved), currency.format(g.target), if (g.target > 0) (g.saved / g.target * 100).toInt().coerceIn(0, 100).toString() else "0", java.lang.Long.toHexString(g.color)).joinToString("~")
+            })
         if (savedPinHash.isNotBlank()) {
-            widgetPrefs.putString("balance", "••••••")
-                .putString("income", "••••")
-                .putString("expenses", "••••")
-                .putString("goal_name", "Dados protegidos")
-                .putString("goal_progress", "Abra o app e use seu PIN")
-                .putInt("goal_percent", 0)
+            widgetPrefs.putString("balance", "••••••").putString("income", "••••")
+                .putString("expenses", "••••").putString("daily_required", "••••")
+                .putString("monthly_required", "••••").putString("goal_name", "Dados protegidos")
+                .putString("goal_progress", "Abra o app e use seu PIN").putInt("goal_percent", 0)
         } else {
             val totalIncome = transactions.filter { it.income }.sumOf { it.amount }
             val totalExpenses = transactions.filterNot { it.income }.sumOf { it.amount }
-            val featuredGoal = goals.maxByOrNull { if (it.target > 0.0) it.saved / it.target else 0.0 }
-            val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
             widgetPrefs.putString("balance", currency.format(balance))
                 .putString("income", currency.format(totalIncome))
                 .putString("expenses", currency.format(totalExpenses))
-                .putString("goal_name", featuredGoal?.title ?: "Nenhuma meta")
-                .putString("goal_progress", featuredGoal?.let { currency.format(it.saved) + " / " + currency.format(it.target) } ?: "Crie uma meta no aplicativo")
-                .putInt("goal_percent", featuredGoal?.let { if (it.target > 0) (it.saved / it.target * 100).toInt().coerceIn(0, 100) else 0 } ?: 0)
         }
         widgetPrefs.apply()
         FinanceWidgetProvider.updateAll(context)
+        FinanceGoalsWidgetProvider.updateAll(context)
     }
     var tab by remember { mutableIntStateOf(0) }
     var showTransaction by remember { mutableStateOf(false) }
@@ -652,7 +670,7 @@ fun FinanceApp() {
                 },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onReorderGoals = { reordered -> saveGoals(reordered) })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding), reportCategoryOrder = reportCategoryOrder, onCategoryOrderChange = { order -> scope.launch { context.financeDataStore.edit { it[REPORT_CATEGORY_ORDER_KEY] = encodeCategories(order) } } })
-                else -> SettingsScreen(Modifier.padding(padding), numberColorName = numberColorName, onNumberColorChange = { name -> scope.launch { context.financeDataStore.edit { it[NUMBER_COLOR_KEY] = name } } }, quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, boxColorName = boxColorName, onBoxColorChange = { name -> scope.launch { context.financeDataStore.edit { it[BOX_COLOR_KEY] = name } } }, boxOpacity = (boxOpacity * 100).toInt(), onBoxOpacityChange = { value -> scope.launch { context.financeDataStore.edit { it[BOX_OPACITY_KEY] = value.toString() } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
+                else -> SettingsScreen(Modifier.padding(padding), goals = goals, manualWidgetGoalIds = manualWidgetGoalIds, onWidgetGoalSelectionChange = { ids -> scope.launch { context.financeDataStore.edit { it[WIDGET_GOALS_KEY] = encodeCategories(ids) } } }, numberColorName = numberColorName, onNumberColorChange = { name -> scope.launch { context.financeDataStore.edit { it[NUMBER_COLOR_KEY] = name } } }, quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, boxColorName = boxColorName, onBoxColorChange = { name -> scope.launch { context.financeDataStore.edit { it[BOX_COLOR_KEY] = name } } }, boxOpacity = (boxOpacity * 100).toInt(), onBoxOpacityChange = { value -> scope.launch { context.financeDataStore.edit { it[BOX_OPACITY_KEY] = value.toString() } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
                 }
             }
         }
@@ -1718,6 +1736,9 @@ private fun AppearanceColorRow(
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
+    goals: List<Goal>,
+    manualWidgetGoalIds: List<String>,
+    onWidgetGoalSelectionChange: (List<String>) -> Unit,
     numberColorName: String,
     onNumberColorChange: (String) -> Unit,
     quickAmounts: List<Int>,
@@ -1775,7 +1796,7 @@ fun SettingsScreen(
         Text("Personalizar aplicativo", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFD4AF37))
         Text("Deixe o Meu Financeiro com a sua cara.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("Visual", "Segurança", "Backup").forEach { section -> FilterChip(selected = settingsSection == section, onClick = { settingsSection = section }, label = { Text(section) }) }
+            listOf("Visual", "Widgets", "Segurança", "Backup").forEach { section -> FilterChip(selected = settingsSection == section, onClick = { settingsSection = section }, label = { Text(section) }) }
         }
         if (settingsSection == "Backup") FadeCard("card-settings-backup", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1825,6 +1846,30 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
+        if (settingsSection == "Widgets") FadeCard("card-settings-widgets", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Widgets da tela inicial", fontWeight = FontWeight.Bold)
+                Text("Widget 1 — Planejamento: mostra o necessário por dia e por mês, além de uma meta em destaque.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("Widget 2 — Progresso: mostra até quatro metas. Por padrão, escolhe automaticamente as metas com maior percentual concluído.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("Escolha manualmente até quatro metas (opcional). Se nenhuma estiver marcada, a seleção automática será usada.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                if (goals.isEmpty()) Text("Crie uma meta para configurar o widget de progresso.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                goals.forEach { goal ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        val next = if (goal.id in manualWidgetGoalIds) manualWidgetGoalIds - goal.id else (manualWidgetGoalIds + goal.id).take(4)
+                        onWidgetGoalSelectionChange(next)
+                    }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = goal.id in manualWidgetGoalIds, onCheckedChange = { checked ->
+                            val next = if (checked) (manualWidgetGoalIds + goal.id).take(4) else manualWidgetGoalIds - goal.id
+                            onWidgetGoalSelectionChange(next)
+                        })
+                        Text(goal.emoji + "  " + goal.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text("${if (goal.target > 0) (goal.saved / goal.target * 100).toInt().coerceIn(0, 100) else 0}%", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (manualWidgetGoalIds.isNotEmpty()) TextButton(onClick = { onWidgetGoalSelectionChange(emptyList()) }) { Text("Voltar para seleção automática") }
+                Text("A seleção manual vale para o widget 2. Os valores dos widgets são ocultados quando o PIN está ativado.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+        }
         if (settingsSection == "Segurança") FadeCard("card-settings-security", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Segurança", fontWeight = FontWeight.Bold)
