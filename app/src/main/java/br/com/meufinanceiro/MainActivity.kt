@@ -1024,7 +1024,6 @@ fun GoalsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(groupName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${groupItems.size} meta(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            }
                         }
                     }
                     if (groupName !in collapsedGoalGroups) {
