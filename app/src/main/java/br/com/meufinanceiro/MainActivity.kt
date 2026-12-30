@@ -816,13 +816,13 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FadeCard("home-income", Modifier.weight(1f), Green.copy(alpha = 0f), RoundedCornerShape(18.dp)) {
+            FadeCard("home-income", Modifier.weight(1f), Green, RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Entradas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalIncome), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                 }
             }
-            FadeCard("home-expense", Modifier.weight(1f), Red.copy(alpha = 0f), RoundedCornerShape(18.dp)) {
+            FadeCard("home-expense", Modifier.weight(1f), Red, RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Despesas", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalExpenses), color = Red, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
@@ -1610,6 +1610,11 @@ fun ReportsScreen(items: List<Transaction>, goals: List<Goal>, money: NumberForm
                         SummaryCard("Valor total", money.format(totalTarget), MaterialTheme.colorScheme.tertiary)
                         SummaryCard("Metas criadas", goals.size.toString(), MaterialTheme.colorScheme.tertiary)
                         SummaryCard("Acumulado", money.format(totalSaved), financialColor(totalSaved, MaterialTheme.colorScheme.tertiary))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Text("Necessário para atingir as metas", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        SummaryCard("Necessário por dia", money.format(requiredPerDay), MaterialTheme.colorScheme.tertiary)
+                        SummaryCard("Necessário por semana", money.format(requiredPerWeek), MaterialTheme.colorScheme.tertiary)
+                        SummaryCard("Necessário por mês", money.format(requiredPerMonth), MaterialTheme.colorScheme.tertiary)
                     }
                 }
             }
