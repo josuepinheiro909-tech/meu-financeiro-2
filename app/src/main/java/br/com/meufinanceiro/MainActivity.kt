@@ -685,9 +685,14 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
     var goalsExpanded by remember { mutableStateOf(true) }
     val now = System.currentTimeMillis()
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(8.dp).size(20.dp)) }
-            Text("Meu Financeiro", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Surface(shape = RoundedCornerShape(15.dp), color = Accent) {
+                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Color.White, modifier = Modifier.padding(10.dp).size(25.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                Text("MEU", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Text("Financeiro", color = MaterialTheme.colorScheme.onSurface, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+            }
         }
         Spacer(Modifier.height(14.dp))
         Text("Saldo disponível", color = MaterialTheme.colorScheme.onSurfaceVariant)
