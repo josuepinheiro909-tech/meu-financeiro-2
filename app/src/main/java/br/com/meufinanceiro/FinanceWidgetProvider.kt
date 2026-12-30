@@ -25,9 +25,8 @@ class FinanceWidgetProvider : AppWidgetProvider() {
         private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val data = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val views = RemoteViews(context.packageName, R.layout.widget_finance)
-            views.setTextViewText(R.id.widget_balance, data.getString("balance", "R$ 0,00"))
-            views.setTextViewText(R.id.widget_income, data.getString("income", "R$ 0,00"))
-            views.setTextViewText(R.id.widget_expenses, data.getString("expenses", "R$ 0,00"))
+            views.setTextViewText(R.id.widget_daily, data.getString("daily_required", "R$ 0,00"))
+            views.setTextViewText(R.id.widget_monthly, data.getString("monthly_required", "R$ 0,00"))
             views.setTextViewText(R.id.widget_goal_name, data.getString("goal_name", "Nenhuma meta"))
             views.setTextViewText(R.id.widget_goal_progress, data.getString("goal_progress", "Crie uma meta no aplicativo"))
             views.setProgressBar(R.id.widget_goal_bar, 100, data.getInt("goal_percent", 0).coerceIn(0, 100), false)
