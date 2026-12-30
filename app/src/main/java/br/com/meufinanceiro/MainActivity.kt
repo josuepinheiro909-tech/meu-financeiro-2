@@ -496,6 +496,7 @@ fun FinanceApp() {
             surfaceVariant = Color(0xFF292E38), onSurfaceVariant = Color(0xFFCDD2DC), outline = Color(0xFF454B58)
         ) else lightColorScheme(
             primary = accentColor, onPrimary = onAccentColor, secondary = accentColor, onSecondary = onAccentColor,
+            secondaryContainer = accentColor, onSecondaryContainer = onAccentColor,
             background = appBackground, surface = Color(0xFFFFFFFF), onBackground = Color(0xFF171717), onSurface = Color(0xFF171717),
             surfaceVariant = Color(0xFFF0F1F5), onSurfaceVariant = Color(0xFF454B55), outline = Color(0xFFB9BEC8)
         ),
