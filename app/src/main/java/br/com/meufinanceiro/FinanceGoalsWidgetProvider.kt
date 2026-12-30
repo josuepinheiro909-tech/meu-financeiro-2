@@ -49,11 +49,21 @@ class FinanceGoalsWidgetProvider : AppWidgetProvider() {
                     val percent = (goal?.optInt("percent", 0) ?: 0).coerceIn(0, 100)
                     views.setViewVisibility(itemId, android.view.View.VISIBLE)
                     views.setTextViewText(nameId, (emoji + " " + title).trim())
-                    views.setTextViewText(percentId, "$percent%  •  $saved / $target")
+                    views.setTextViewText(percentId, "$percent% concluído")
                     views.setProgressBar(barId, 100, percent, false)
                 } else {
                     views.setViewVisibility(itemId, android.view.View.INVISIBLE)
                 }
+            }
+            if (goals.length() == 0) {
+                val itemId = context.resources.getIdentifier("goal_item_1", "id", context.packageName)
+                val nameId = context.resources.getIdentifier("goal_name_1", "id", context.packageName)
+                val percentId = context.resources.getIdentifier("goal_percent_1", "id", context.packageName)
+                val barId = context.resources.getIdentifier("goal_bar_1", "id", context.packageName)
+                views.setViewVisibility(itemId, android.view.View.VISIBLE)
+                views.setTextViewText(nameId, "Crie uma meta")
+                views.setTextViewText(percentId, "no aplicativo")
+                views.setProgressBar(barId, 100, 0, false)
             }
             val launch = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
