@@ -1238,7 +1238,7 @@ fun GoalsScreen(
                                                     reordered[to] = item
                                                     onReorderGoals(reordered)
                                                 }
-                                            }, enabled = canMoveUp) { Icon(Icons.Default.ExpandMore, contentDescription = "Mover meta para cima", modifier = Modifier.graphicsLayer { rotationZ = 180f }) }
+                                            }, enabled = canMoveUp) { Icon(Icons.Default.ExpandMore, contentDescription = "Mover meta para cima", tint = Color.White, modifier = Modifier.graphicsLayer { rotationZ = 180f }) }
                                             FilledTonalIconButton(onClick = {
                                                 val neighborId = sameGroupIds.getOrNull(positionInGroup + 1)
                                                 val from = goals.indexOfFirst { it.id == goal.id }
@@ -1250,7 +1250,7 @@ fun GoalsScreen(
                                                     reordered[to] = item
                                                     onReorderGoals(reordered)
                                                 }
-                                            }, enabled = canMoveDown) { Icon(Icons.Default.ExpandMore, contentDescription = "Mover meta para baixo") }
+                                            }, enabled = canMoveDown) { Icon(Icons.Default.ExpandMore, contentDescription = "Mover meta para baixo", tint = Color.White) }
                                         }
                                     }
                                 }
@@ -1418,7 +1418,7 @@ fun GoalsScreen(
                                 Text("Digite ou cole um emoji no campo de ícone.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                                 Text("Cor do cartão do grupo", fontWeight = FontWeight.SemiBold, color = Color.White)
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(0xFFE7BFC0,0xFFEBC9B8,0xFFF0E0B8,0xFFB7C7A8,0xFFB5D0C9,0xFFB7CEDF,0xFFC6B4D6,0xFFD5B6CC,0xFFD4C3B5,0xFFA8B8BF).forEach { swatch ->
+                                    listOf(0xFF9D7078,0xFF9F806B,0xFF9B895F,0xFF77896E,0xFF668B80,0xFF7189A0,0xFF82779D,0xFF9C718A,0xFF968276,0xFF71838A).forEach { swatch ->
                                         Surface(shape = CircleShape, color = Color(swatch), modifier = Modifier.size(30.dp).clickable { groupColorDraft = swatch }) {
                                             if (groupColorDraft == swatch) Icon(Icons.Default.CheckCircle, contentDescription = "Cor selecionada", tint = Color.White, modifier = Modifier.padding(5.dp))
                                         }
@@ -1978,7 +1978,7 @@ fun SettingsScreen(
         val target = paletteTarget!!
         val defaultColor = when (target) {
             "accent" -> when (accentName) {
-                "Preto" -> if (themeMode == "Claro") Color(0xFF202124) else Color(0xFFE0E0E0)
+                "Preto" -> Color(0xFF202124)
                 "Branco" -> Color.White
                 "Azul" -> Color(0xFF1976D2)
                 else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2))
@@ -2246,7 +2246,7 @@ fun GoalDialog(existing: Goal?, existingGroups: List<String>, onDismiss: () -> U
             OutlinedTextField(target,{target=centsInput(it)},label={Text("Valor (R$)")},placeholder={Text("0,00")},singleLine=true,isError=!isMoneyInputValid(target),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),visualTransformation=MoneyVisualTransformation())
             Text("Cor da meta", fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                listOf(0xFFE7BFC0,0xFFEBC9B8,0xFFF0E0B8,0xFFB7C7A8,0xFFB5D0C9,0xFFB7CEDF,0xFFC6B4D6,0xFFD5B6CC,0xFFD4C3B5,0xFFA8B8BF).forEach { colorValue ->
+                listOf(0xFF9D7078,0xFF9F806B,0xFF9B895F,0xFF77896E,0xFF668B80,0xFF7189A0,0xFF82779D,0xFF9C718A,0xFF968276,0xFF71838A).forEach { colorValue ->
                     Surface(shape = CircleShape, color = Color(colorValue), modifier = Modifier.size(30.dp).clickable { selectedColor = colorValue }) {
                         if (selectedColor == colorValue) Icon(Icons.Default.CheckCircle, contentDescription = "Cor selecionada", tint = Color.White, modifier = Modifier.padding(5.dp))
                     }
