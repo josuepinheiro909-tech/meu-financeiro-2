@@ -135,7 +135,7 @@ private fun FadeCard(
 ) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("card_opacity", Context.MODE_PRIVATE) }
-    var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, if (cardKey == "home-income" || cardKey == "home-expense") 0.66f else 1f).coerceIn(0.01f, 1f)) }
+    var opacity by remember(cardKey) { mutableFloatStateOf(preferences.getFloat(cardKey, if (cardKey == "home-income" || cardKey == "home-expense") 0.66f else preferences.getFloat("global_opacity", 1f)).coerceIn(0.01f, 1f)) }
     val fadeModifier = Modifier.combinedClickable(onClick = {}, onDoubleClick = {
         opacity = if (opacity <= 0.0101f) 1f else (opacity - 0.33f).coerceAtLeast(0.01f)
         preferences.edit().putFloat(cardKey, opacity).apply()
@@ -695,7 +695,7 @@ fun FinanceApp() {
                 },
                     onEditGoal = { goal -> editingGoal = goal; showGoal = true }, onChangeDeadline = { goal, deadline -> saveGoals(goals.map { if (it.id == goal.id) it.copy(deadline = deadline) else it }) }, onReorderGoals = { reordered -> saveGoals(reordered) })
                 3 -> ReportsScreen(transactions, goals, money, Modifier.padding(padding), reportCategoryOrder = reportCategoryOrder, onCategoryOrderChange = { order -> scope.launch { context.financeDataStore.edit { it[REPORT_CATEGORY_ORDER_KEY] = encodeCategories(order) } } })
-                else -> SettingsScreen(Modifier.padding(padding), goals = goals, manualWidgetGoalIds = manualWidgetGoalIds, onWidgetGoalSelectionChange = { ids -> scope.launch { context.financeDataStore.edit { it[WIDGET_GOALS_KEY] = encodeCategories(ids) } } }, widgetMode = widgetMode, selectedWidgetGoalId = selectedWidgetGoalId, onWidgetModeChange = { mode -> scope.launch { context.financeDataStore.edit { it[WIDGET_MODE_KEY] = mode } } }, onWidgetGoalChange = { id -> scope.launch { context.financeDataStore.edit { it[WIDGET_SELECTED_GOAL_KEY] = id } } }, numberColorName = numberColorName, onNumberColorChange = { name -> scope.launch { context.financeDataStore.edit { it[NUMBER_COLOR_KEY] = name } } }, homeIncomeColorName = homeIncomeColorName, onHomeIncomeColorChange = { name -> scope.launch { context.financeDataStore.edit { it[HOME_INCOME_COLOR_KEY] = name } } }, homeExpenseColorName = homeExpenseColorName, onHomeExpenseColorChange = { name -> scope.launch { context.financeDataStore.edit { it[HOME_EXPENSE_COLOR_KEY] = name } } }, quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, boxColorName = boxColorName, onBoxColorChange = { name -> scope.launch { context.financeDataStore.edit { it[BOX_COLOR_KEY] = name } } }, boxOpacity = (boxOpacity * 100).toInt(), onBoxOpacityChange = { value -> scope.launch { context.financeDataStore.edit { it[BOX_OPACITY_KEY] = value.toString() } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
+                else -> SettingsScreen(Modifier.padding(padding), goals = goals, manualWidgetGoalIds = manualWidgetGoalIds, onWidgetGoalSelectionChange = { ids -> scope.launch { context.financeDataStore.edit { it[WIDGET_GOALS_KEY] = encodeCategories(ids) } } }, widgetMode = widgetMode, selectedWidgetGoalId = selectedWidgetGoalId, onWidgetModeChange = { mode -> scope.launch { context.financeDataStore.edit { it[WIDGET_MODE_KEY] = mode } } }, onWidgetGoalChange = { id -> scope.launch { context.financeDataStore.edit { it[WIDGET_SELECTED_GOAL_KEY] = id } } }, numberColorName = numberColorName, onNumberColorChange = { name -> scope.launch { context.financeDataStore.edit { it[NUMBER_COLOR_KEY] = name } } }, homeIncomeColorName = homeIncomeColorName, onHomeIncomeColorChange = { name -> scope.launch { context.financeDataStore.edit { it[HOME_INCOME_COLOR_KEY] = name } } }, homeExpenseColorName = homeExpenseColorName, onHomeExpenseColorChange = { name -> scope.launch { context.financeDataStore.edit { it[HOME_EXPENSE_COLOR_KEY] = name } } }, quickAmounts = savedGoalQuickAmounts, onSaveQuickAmounts = { values -> scope.launch { context.financeDataStore.edit { it[GOAL_QUICK_AMOUNTS_KEY] = encodeCategories(values.map { it.toString() }) } } }, accentName = accentName, onAccentChange = { name -> scope.launch { context.financeDataStore.edit { it[ACCENT_KEY] = name } } }, onExport = { backupName = ""; showBackupName = true }, onImport = { if (backupTreeUri == null) folderPicker.launch(null) else { backupFiles = backupDirectory()?.listFiles()?.filter { it.isFile && (it.name?.endsWith(".json", true) == true) }?.sortedByDescending { it.lastModified() } ?: emptyList(); showBackupFiles = true } }, themeMode = themeMode, onThemeChange = { mode -> scope.launch { context.financeDataStore.edit { it[THEME_KEY] = mode } } }, backgroundName = backgroundName, onBackgroundChange = { name -> scope.launch { context.financeDataStore.edit { it[BACKGROUND_KEY] = name } } }, boxColorName = boxColorName, onBoxColorChange = { name -> scope.launch { context.financeDataStore.edit { it[BOX_COLOR_KEY] = name } } }, boxOpacity = (boxOpacity * 100).toInt(), onBoxOpacityChange = { value -> context.getSharedPreferences("card_opacity", Context.MODE_PRIVATE).edit().putFloat("global_opacity", value.coerceIn(1,100) / 100f).apply(); scope.launch { context.financeDataStore.edit { it[BOX_OPACITY_KEY] = value.toString() } } }, backgroundImageUri = backgroundImageUri, onBackgroundImageChange = { uri -> scope.launch { context.financeDataStore.edit { if (uri == null) it.remove(BACKGROUND_IMAGE_KEY) else it[BACKGROUND_IMAGE_KEY] = uri } } }, pinEnabled = savedPinHash.isNotBlank(), onSetPin = { pin -> scope.launch { context.financeDataStore.edit { if (pin == null) it.remove(PIN_HASH_KEY) else it[PIN_HASH_KEY] = hashPin(pin) }; unlocked = true } })
                 }
             }
         }
@@ -859,13 +859,13 @@ fun HomeScreen(balance: Double, transactions: List<Transaction>, goals: List<Goa
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FadeCard("home-income", Modifier.weight(1f), homeIncomeColor.copy(alpha = cardOpacity), RoundedCornerShape(18.dp)) {
+            FadeCard("home-income", Modifier.weight(1f), homeIncomeColor, RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Entradas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalIncome), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                 }
             }
-            FadeCard("home-expense", Modifier.weight(1f), homeExpenseColor.copy(alpha = cardOpacity), RoundedCornerShape(18.dp)) {
+            FadeCard("home-expense", Modifier.weight(1f), homeExpenseColor, RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Despesas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(money.format(totalExpenses), color = Red, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
@@ -1867,7 +1867,13 @@ fun SettingsScreen(
                 AppearanceColorRow("Caixas e cartões", "Fundos dos painéis e cartões",
                     if (boxColorName == "Padrão") { if (themeMode == "Claro") Color.White else Color(0xFF242424) } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424)),
                     { onBoxColorChange("Padrão") }, { paletteTarget = "boxes" })
-                Text("Transparência individual: dê dois toques rápidos em qualquer cartão para reduzir 33%. Ao chegar a 1%, o próximo ciclo volta a 100%.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("Transparência dos cartões", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Todos os cartões", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text("$boxOpacity%", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = boxOpacity.toFloat(), onValueChange = { onBoxOpacityChange(it.toInt()) }, valueRange = 1f..100f)
+                Text("Dois toques rápidos em um cartão ajustam somente aquele cartão. O controle acima altera o padrão geral.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 AppearanceColorRow("Fundo do aplicativo", "Cor atrás das telas",
                     if (backgroundName == "Preto") Color.Black else runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black),
                     { onBackgroundChange("Preto") }, { paletteTarget = "background" })
@@ -1890,6 +1896,16 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
+        if (settingsSection == "Tela inicial") FadeCard("card-settings-home", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Cartões da tela inicial", fontWeight = FontWeight.Bold)
+                Text("Escolha as cores dos cartões de entradas e despesas. As metas usam a cor escolhida ao editar cada meta.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                AppearanceColorRow("Cartão de entradas", "Cor do cartão Entrada", runCatching { Color(android.graphics.Color.parseColor(homeIncomeColorName)) }.getOrDefault(Color(0xFF596F62)),
+                    { onHomeIncomeColorChange("#FF596F62") }, { paletteTarget = "income" })
+                AppearanceColorRow("Cartão de despesas", "Cor do cartão Despesa", runCatching { Color(android.graphics.Color.parseColor(homeExpenseColorName)) }.getOrDefault(Color(0xFF765D60)),
+                    { onHomeExpenseColorChange("#FF765D60") }, { paletteTarget = "expense" })
+            }
+        }
         if (settingsSection == "Widgets") FadeCard("card-settings-widgets", Modifier, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Widget da tela inicial", fontWeight = FontWeight.Bold)
@@ -1947,7 +1963,7 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { if (pinValue.length !in 1..10) pinError = "Use de 1 a 10 números." else if (pinValue != pinConfirm) pinError = "Os PINs não coincidem." else { onSetPin(pinValue); showPinDialog = false } }) { Text("Salvar PIN") } },
             dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancelar") } })
     }
-    if (paletteTarget == "accent" || paletteTarget == "background" || paletteTarget == "boxes" || paletteTarget == "numbers") {
+    if (paletteTarget == "accent" || paletteTarget == "background" || paletteTarget == "boxes" || paletteTarget == "numbers" || paletteTarget == "income" || paletteTarget == "expense") {
         val target = paletteTarget!!
         val defaultColor = when (target) {
             "accent" -> when (accentName) {
@@ -1957,12 +1973,14 @@ fun SettingsScreen(
                 else -> runCatching { Color(android.graphics.Color.parseColor(accentName)) }.getOrDefault(Color(0xFF1976D2))
             }
             "boxes" -> if (boxColorName == "Padrão") { if (themeMode == "Claro") Color.White else Color(0xFF242424) } else runCatching { Color(android.graphics.Color.parseColor(boxColorName)) }.getOrDefault(Color(0xFF242424))
-            "numbers" -> runCatching { Color(android.graphics.Color.parseColor(numberColorName)) }.getOrDefault(Color(0xFF8CCBFF))
+            "numbers" -> runCatching { Color(android.graphics.Color.parseColor(numberColorName)) }.getOrDefault(Color.White)
+            "income" -> runCatching { Color(android.graphics.Color.parseColor(homeIncomeColorName)) }.getOrDefault(Color(0xFF596F62))
+            "expense" -> runCatching { Color(android.graphics.Color.parseColor(homeExpenseColorName)) }.getOrDefault(Color(0xFF765D60))
             else -> if (backgroundName == "Preto") Color.Black else runCatching { Color(android.graphics.Color.parseColor(backgroundName)) }.getOrDefault(Color.Black)
         }
         var selectedColor by remember(target) { mutableStateOf(defaultColor) }
         var opacity by remember(target) { mutableFloatStateOf(defaultColor.alpha * 100f) }
-        val title = when (target) { "accent" -> "Cor principal"; "boxes" -> "Caixas e cartões"; "numbers" -> "Cor dos números"; else -> "Fundo do aplicativo" }
+        val title = when (target) { "accent" -> "Cor principal"; "boxes" -> "Caixas e cartões"; "numbers" -> "Cor dos números"; "income" -> "Cartão de entradas"; "expense" -> "Cartão de despesas"; else -> "Fundo do aplicativo" }
         AlertDialog(
             onDismissRequest = { paletteTarget = null },
             title = { Text("Personalizar " + title) },
@@ -1995,7 +2013,7 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val hex = String.format(Locale.US, "#%08X", selectedColor.copy(alpha = opacity / 100f).toArgb())
-                    when (target) { "accent" -> onAccentChange(hex); "boxes" -> onBoxColorChange(hex); "numbers" -> onNumberColorChange(hex); else -> onBackgroundChange(hex) }
+                    when (target) { "accent" -> onAccentChange(hex); "boxes" -> onBoxColorChange(hex); "numbers" -> onNumberColorChange(hex); "income" -> onHomeIncomeColorChange(hex); "expense" -> onHomeExpenseColorChange(hex); else -> onBackgroundChange(hex) }
                     paletteTarget = null
                 }) { Text("Aplicar") }
             },
